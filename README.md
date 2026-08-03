@@ -1,0 +1,123 @@
+[![Ubuntu 22.04](https://img.shields.io/badge/Ubuntu-22.04_LTS-brightgreen.svg)](https://releases.ubuntu.com/22.04/)
+[![Isaac Sim 6.0.1](https://img.shields.io/badge/Isaac_Sim-6.0.1-brightgreen.svg)](https://developer.nvidia.com/isaac-sim)
+[![Isaac Lab 3.0.0 Beta 2](https://img.shields.io/badge/Isaac_Lab-3.0.0_Beta_2-orange.svg)](https://isaac-sim.github.io/IsaacLab/release/3.0.0-beta2/)
+[![ROS 2 Humble](https://img.shields.io/badge/ROS_2-Humble-blue.svg)](https://docs.ros.org/en/humble/)
+
+# RflyArm
+
+RflyArm 是基于 Isaac Sim 6.0.1 和 Isaac Lab 3.0.0 Beta 2 的六旋翼飞行机械臂室内仿真平台。
+
+## 安装
+
+按 [Isaac Lab 3.0.0 Beta 2 官方二进制安装教程](https://isaac-sim.github.io/IsaacLab/release/3.0.0-beta2/source/setup/installation/binaries_installation.html) 安装 Isaac Sim 6.0.1 和 Isaac Lab，然后克隆本项目：
+
+```bash
+git clone https://github.com/robotswang/RflyArm.git
+```
+
+## 运行
+
+```bash
+# 启动仿真
+cd ~/RflyArm
+./run_simulation.py
+
+# 查看仿真时钟、无人机状态、关节状态等
+ros2 topic echo /clock
+ros2 topic echo /drone/pose
+ros2 topic echo /joint_states
+ros2 topic echo /arm/ee_pos
+ros2 topic echo /task/state
+
+# 查看 RGB-D 图像
+ros2 run rqt_image_view rqt_image_view
+
+# 控制夹爪: 0.0 为关闭，1.0 为打开
+ros2 topic pub --once /joint_command sensor_msgs/msg/JointState \
+  "{name: [gripper], position: [1.0]}"
+
+# 发送机械臂五个关节的角度目标
+ros2 topic pub --once /joint_command sensor_msgs/msg/JointState \
+  "{name: [arm_joint1, arm_joint2, arm_joint3, arm_joint5, arm_joint6], position: [0.0, 0.0, 0.0, 0.0, 0.0]}"
+
+# 发送机械臂末端位姿目标，[x, y, z, pitch, roll]，笛卡尔空间平滑
+ros2 topic pub --once /arm/cmd_ee_pos std_msgs/msg/Float64MultiArray \
+  "{data: [0.0, 0.46, 0.42, 0.06, 0.0]}"
+
+# 平台起飞指令
+ros2 topic pub --once /task/command std_msgs/msg/String \
+  "{data: '{\"action\":\"takeoff\"}'}"
+
+# 发送 map 坐标系下的飞行平台位姿目标
+ros2 topic pub --once /drone/cmd_pose geometry_msgs/msg/PoseStamped \
+  "{header: {frame_id: map}, pose: {position: {x: 0.0, y: 0.0, z: 1.0}, orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}}}"
+
+# 锁定飞行平台指令
+ros2 topic pub --once /task/command std_msgs/msg/String \
+  "{data: '{\"action\":\"platform_lock\",\"enabled\":true}'}"
+```
+
+以下为拆灯演示脚本，运行后会自行启动仿真、执行旋拧拆灯任务：
+
+```bash
+./remove_bulb.py
+```
+
+## ROS 2 控制
+
+| 模块 | 方向 | 话题 | 类型 | 说明 |
+|---|---|---|---|---|
+| 飞行平台 | 输入 | `/drone/cmd_pose` | `geometry_msgs/msg/PoseStamped` | 已起飞后接受；`map` 下的飞行目标位姿 |
+| 飞行平台 | 输出 | `/drone/pose` | `geometry_msgs/msg/PoseStamped` | `map` 下的位置与四元数姿态（60 Hz） |
+| 机械臂与夹爪 | 输入 | `/joint_command` | `sensor_msgs/msg/JointState` | 可发送任意子集：主动关节 `arm_joint1`、`arm_joint2`、`arm_joint3`、`arm_joint5`、`arm_joint6` 的位置目标（rad），及 `gripper` 命令（`0.0` 关闭、`1.0` 打开）；`arm_joint4` 为被动腱索关节，不可命令 |
+| 机械臂与夹爪 | 输出 | `/joint_states` | `sensor_msgs/msg/JointState` | 五个主动关节的实测位置、速度、力/力矩，及 `gripper` 逻辑状态（60 Hz） |
+| 机械臂与夹爪 | 输入 | `/arm/cmd_ee_pos` | `std_msgs/msg/Float64MultiArray` | `flight_base`/FLU 下的夹爪 TCP 目标：`[x_m, y_m, z_m, pitch_rad, roll_rad]`；TCP 为 `arm_link6` 局部 +Z 方向固定偏移 0.16 m，夹爪不包含在此命令中 |
+| 机械臂与夹爪 | 输出 | `/arm/ee_pos` | `std_msgs/msg/Float64MultiArray` | PhysX 实测夹爪 TCP 反馈：`[x_m, y_m, z_m, pitch_rad, roll_rad]`（60 Hz）；运行时持续与模型 FK 交叉校验 |
+| 拆灯任务 | 输入 | `/task/command` | `std_msgs/msg/String` | JSON 命令；仅支持 `takeoff` 和 `platform_lock` |
+| 拆灯任务 | 输出 | `/task/state` | `std_msgs/msg/String` | 聚合 JSON 状态：`takeoff_enabled`、`platform_locked`、`bulb_state`、`progress_deg`、`distance_m`、`bulb_pose`、`initial_bulb_pose`（60 Hz） |
+| 仿真时钟 | 输出 | `/clock` | `rosgraph_msgs/msg/Clock` | 由物理步长推进的 ROS 仿真时间（250 Hz） |
+| RGB-D 相机 | 输出 | `/depth_camera/color/image_raw` | `sensor_msgs/msg/Image` | RGB 图像，`rgb8`、640×480（30 Hz） |
+| RGB-D 相机 | 输出 | `/depth_camera/color/camera_info` | `sensor_msgs/msg/CameraInfo` | RGB 相机内参与光学坐标系信息（30 Hz） |
+| RGB-D 相机 | 输出 | `/depth_camera/depth/image_raw` | `sensor_msgs/msg/Image` | 到成像平面的深度图，`32FC1`、640×480（30 Hz） |
+| RGB-D 相机 | 输出 | `/depth_camera/depth/camera_info` | `sensor_msgs/msg/CameraInfo` | 深度相机内参与光学坐标系信息（30 Hz） |
+
+## 项目架构
+
+```text
+RflyArm/
+├── run_simulation.py                  # 固定启动入口与 Isaac Lab/Isaac Sim 环境自举
+├── remove_bulb.py                     # 自动拆灯任务时序
+├── Collected_World/                   # 运行场景入口 World0.usd 与已收集 USD 资产
+├── model/                             # URDF 与网格资源（整体保留）
+├── simulation/
+│   ├── config.py                      # 全局运行与可视化配置
+│   ├── runtime.py                     # 场景装配、物理主循环与各领域协同
+│   ├── robot/
+│   │   ├── spec.py                    # 机器人关节、限位、TCP 与驱动规格
+│   │   ├── flight_controller.py       # 几何飞行控制律
+│   │   ├── multirotor_dynamics.py     # 六旋翼分配、推力与力矩施加
+│   │   ├── arm_controller.py          # 五个主动关节的位置控制
+│   │   ├── arm_motion.py              # 笛卡尔轨迹、连续 IK 与 FK/PhysX 诊断
+│   │   ├── arm_kinematics.py          # URDF 一致的 FK 与数值 IK
+│   │   ├── arm_trajectory.py          # 同步五次笛卡尔轨迹
+│   │   └── gripper_controller.py      # 单主关节、五 mimic 关节的夹爪控制
+│   ├── world/
+│   │   ├── scene_config.py            # Isaac Lab 场景、机器人和相机配置
+│   │   ├── stage_setup.py             # USD 场景组合与 PhysX 参数设置
+│   │   ├── platform_lock.py           # 飞行平台固定关节生命周期
+│   │   ├── bulb_state.py              # 纯灯泡角度数学与状态机
+│   │   ├── ceiling_bulb.py            # 灯泡 USD/PhysX 机构
+│   │   └── camera_mount.py            # 深度相机安装位姿同步
+│   ├── ros/
+│   │   ├── bridge.py                  # ROS 消息与控制/状态对象之间的桥接
+│   │   ├── task_interface.py          # 任务 JSON、物理线程队列与聚合状态
+│   │   ├── task_client.py             # remove_bulb.py 使用的 ROS 2 客户端
+│   │   ├── contract.py                # 话题、坐标系和发布配置
+│   │   ├── bootstrap.py               # Isaac Sim ROS Python 环境引导
+│   │   └── depth_camera_publisher.py  # RGB-D 与 CameraInfo 发布
+│   ├── visualization/
+│   │   ├── markers.py                 # TCP、灯泡角度与抓取环标记
+│   │   └── rotors.py                  # 旋翼视觉旋转同步
+│   └── __init__.py
+└── README.md
+```

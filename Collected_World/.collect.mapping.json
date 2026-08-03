@@ -1,0 +1,533 @@
+{
+    "version": "1.0",
+    "file_records": [
+        {
+            "source_url": "/home/wjh/Rflyarm/assets/Collected_World/SubUSDs/arm.usda",
+            "source_hash": "22793190fdc191f300d6b914fef68781c0608780",
+            "target_url": "./SubUSDs/arm.usda",
+            "target_hash": "2dd6619785a91399b19c029a5e838e9a536f6078"
+        },
+        {
+            "source_url": "/home/wjh/Rflyarm/assets/Collected_World/SubUSDs/textures/DefaultMaterial_Base_Color.png",
+            "source_hash": "12570743115ab5a93446170de98bc489285f19b1",
+            "target_url": "./SubUSDs/textures/DefaultMaterial_Base_Color.png",
+            "target_hash": "183c5199c8d9d1880f0fb74759a47ded070af3a5"
+        },
+        {
+            "source_url": "/home/wjh/Rflyarm/assets/Collected_World/SubUSDs/textures/DefaultMaterial_Mixed_AO.png",
+            "source_hash": "f36b104932c79c52279105cd2cd98f8a3e1dd521",
+            "target_url": "./SubUSDs/textures/DefaultMaterial_Mixed_AO.png",
+            "target_hash": "ddc7e460ac45403a80951e02d26327b0a2c418e5"
+        },
+        {
+            "source_url": "/home/wjh/Rflyarm/assets/Collected_World/SubUSDs/textures/DefaultMaterial_Normal_DirectX.png",
+            "source_hash": "6af6a1a4f18e4fb0c2b6310413f344393d01310d",
+            "target_url": "./SubUSDs/textures/DefaultMaterial_Normal_DirectX.png",
+            "target_hash": "323e810c49dc8bbc4435e291b3154eb21b46a3ac"
+        },
+        {
+            "source_url": "/home/wjh/Rflyarm/assets/Collected_World/SubUSDs/textures/DefaultMaterial_Roughness.png",
+            "source_hash": "f9e619ac787bccf891d66ae914a29ecf78d01704",
+            "target_url": "./SubUSDs/textures/DefaultMaterial_Roughness.png",
+            "target_hash": "c3f402761958176ee05571658140f7c087c0e929"
+        },
+        {
+            "source_url": "/home/wjh/Rflyarm/assets/Collected_World/SubUSDs/textures/Parquet_AO.png",
+            "source_hash": "811937130713621c9a6bf5b271d4fb23155283a8",
+            "target_url": "./SubUSDs/textures/Parquet_AO.png",
+            "target_hash": "4451c699f956ec42bc1ca7d04aac8ff5997f3c91"
+        },
+        {
+            "source_url": "/home/wjh/Rflyarm/assets/Collected_World/SubUSDs/textures/Parquet_Color.png",
+            "source_hash": "3f1e5aa3e9f19e31a6d2227fecd0e16527883b85",
+            "target_url": "./SubUSDs/textures/Parquet_Color.png",
+            "target_hash": "8a53971299d0ba2f16d5e2676bcf58df49e854de"
+        },
+        {
+            "source_url": "/home/wjh/Rflyarm/assets/Collected_World/SubUSDs/textures/Parquet_Normal.png",
+            "source_hash": "98a507c09e748dea6ff61dfbed442833d6c3dd9f",
+            "target_url": "./SubUSDs/textures/Parquet_Normal.png",
+            "target_hash": "d185b800a2983abff8de5ff9cd99864cb56b3bb3"
+        },
+        {
+            "source_url": "/home/wjh/Rflyarm/assets/Collected_World/SubUSDs/textures/Parquet_Rough.png",
+            "source_hash": "5252a79942c782dabea8da28cc52074fcc29e6c5",
+            "target_url": "./SubUSDs/textures/Parquet_Rough.png",
+            "target_hash": "a5e4c3b696387ad5b905d8e483bd9760ccd21c6d"
+        },
+        {
+            "source_url": "/home/wjh/Rflyarm/assets/Collected_World/SubUSDs/textures/WallWood_Color.png",
+            "source_hash": "839210576a08f8ab49b9a3b64d922db81b2cd751",
+            "target_url": "./SubUSDs/textures/WallWood_Color.png",
+            "target_hash": "740d442e71e38c4cb15e0add013fbf24e9fa0287"
+        },
+        {
+            "source_url": "/home/wjh/Rflyarm/assets/Collected_World/SubUSDs/textures/WallWood_Normal.png",
+            "source_hash": "e082a6974df78e4e63ddb4daac20c6bd406ff5d6",
+            "target_url": "./SubUSDs/textures/WallWood_Normal.png",
+            "target_hash": "f308eba93043999a3eae701b7c7312db71e2938c"
+        },
+        {
+            "source_url": "/home/wjh/Rflyarm/assets/Collected_World/SubUSDs/textures/WallWood_Rough.png",
+            "source_hash": "60ec3c1d6044a644531f500b40cb95c36e2509d0",
+            "target_url": "./SubUSDs/textures/WallWood_Rough.png",
+            "target_hash": "6bdcdffe5a2f4465a0abb1c2cfc4c9b02f10561e"
+        },
+        {
+            "source_url": "/home/wjh/Rflyarm/assets/Collected_World/SubUSDs/textures/WhitePlastic_Color.png",
+            "source_hash": "b7799fb42304e3f3f93e3dc13e0a804dcffe16b9",
+            "target_url": "./SubUSDs/textures/WhitePlastic_Color.png",
+            "target_hash": "f4f2b7f1a073d5a6653a83da43bd0f668696dc61"
+        },
+        {
+            "source_url": "/home/wjh/Rflyarm/assets/Collected_World/SubUSDs/textures/WhitePlastic_Normal.png",
+            "source_hash": "632897197d176d7638384ab192247d98a9336481",
+            "target_url": "./SubUSDs/textures/WhitePlastic_Normal.png",
+            "target_hash": "0f693bac03b033ed76b4301e68c71bca04b52e31"
+        },
+        {
+            "source_url": "/home/wjh/Rflyarm/assets/Collected_World/SubUSDs/textures/WhitePlastic_Rough.png",
+            "source_hash": "893c8d3ebe9086c334cd9c6d648ebae39ee61b2e",
+            "target_url": "./SubUSDs/textures/WhitePlastic_Rough.png",
+            "target_hash": "6cd85cea2790ffb62bc5091214b95518e67483f0"
+        },
+        {
+            "source_url": "/home/wjh/Rflyarm/assets/Collected_World/SubUSDs/textures/abandoned_parking_4k.hdr",
+            "source_hash": "8f073219d4de5138f3c66143af6fd60547d58992",
+            "target_url": "./SubUSDs/textures/abandoned_parking_4k.hdr",
+            "target_hash": "bb7286213849090d73ae17d3a415f88f0bc99f5e"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/simple_room.usd",
+            "source_hash": "fedc1368b6c885b09ef531f9b123c109ff695c21",
+            "target_url": "./SubUSDs/simple_room_1.usd",
+            "target_hash": "299d3c98175f0b011f45ae1953d09e165731ef80"
+        },
+        {
+            "source_url": "/home/wjh/Rflyarm/model/urdf/flight/payloads/Physics/mujoco.usda",
+            "source_hash": "77d602bbd739e5fc2b435f0b9f49cc968e4e01fe",
+            "target_url": "./SubUSDs/mujoco.usda",
+            "target_hash": "7ff959988819e6b08b2f364b8e57f21352764124"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/NVIDIA/Assets/Skies/Cloudy/abandoned_parking_4k.hdr",
+            "source_hash": "a205be8ddaf9aa561e1918e38ccde987af215a39",
+            "target_url": "./SubUSDs/textures/abandoned_parking_4k_1.hdr",
+            "target_hash": "adc716cd6ad337ca2143db71279a57aa0a1ed04b"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Materials/Textures/DefaultMaterial_Base_Color.png",
+            "source_hash": "60c28682325faad6b95fca5fa721567062e8a877",
+            "target_url": "./SubUSDs/textures/DefaultMaterial_Base_Color_1.png",
+            "target_hash": "d778d0d93471afc07ec34b87ee63bbbbccdef511"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Materials/Textures/DefaultMaterial_Mixed_AO.png",
+            "source_hash": "dd2a77f2e8f56502de91e2a16eae8fbd12222458",
+            "target_url": "./SubUSDs/textures/DefaultMaterial_Mixed_AO_1.png",
+            "target_hash": "da186d42ec70c6e5571142be9ae08932b8236fb0"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Materials/Textures/DefaultMaterial_Normal_DirectX.png",
+            "source_hash": "eba3e077076b95a5a84a49de7893245687935b51",
+            "target_url": "./SubUSDs/textures/DefaultMaterial_Normal_DirectX_1.png",
+            "target_hash": "454290d0d8641fb52cee15d77122eac70d10199d"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Materials/Textures/DefaultMaterial_Roughness.png",
+            "source_hash": "898e0a12d6ee0c90631d62a761fcabd9cdb67851",
+            "target_url": "./SubUSDs/textures/DefaultMaterial_Roughness_1.png",
+            "target_hash": "e134960774150fa0c048f027ac9ee637dbbd2cef"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Materials/Textures/Parquet_AO.png",
+            "source_hash": "f2abaa3b0c6f59f0ea0588945ac0ede654a646c5",
+            "target_url": "./SubUSDs/textures/Parquet_AO_1.png",
+            "target_hash": "39928ba329db50b3a5e93f8180cc8408566b457b"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Materials/Textures/Parquet_Color.png",
+            "source_hash": "efcec52a982d7e19b0eae2be103658dc704f2548",
+            "target_url": "./SubUSDs/textures/Parquet_Color_1.png",
+            "target_hash": "7203779aaefd6a62e4cdfcf0ba24b2262f33cb6a"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Materials/Textures/Parquet_Normal.png",
+            "source_hash": "24ee0245cc54180e086458272ae628a35676ce33",
+            "target_url": "./SubUSDs/textures/Parquet_Normal_1.png",
+            "target_hash": "781334f101967cde9c78e05db6fbe71c8285456b"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Materials/Textures/Parquet_Rough.png",
+            "source_hash": "ad121279fb40669f4a5187df283f11b15fbe47b0",
+            "target_url": "./SubUSDs/textures/Parquet_Rough_1.png",
+            "target_hash": "c79e943d6e5adda0ab5c2831eb48a7b5e4d36155"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Materials/Textures/WallWood_Color.png",
+            "source_hash": "b8aa29159d11350cf4bbfc33ad39b38cf61f32c6",
+            "target_url": "./SubUSDs/textures/WallWood_Color_1.png",
+            "target_hash": "7dfd791517c2bcda700c33eb8cf36bfdeaec9e0d"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Materials/Textures/WallWood_Normal.png",
+            "source_hash": "e603f34926971c08517a3452be76c54417d1eb59",
+            "target_url": "./SubUSDs/textures/WallWood_Normal_1.png",
+            "target_hash": "065ac0b2bc794d0ca9a9674d25ed2c554205ea37"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Materials/Textures/WallWood_Rough.png",
+            "source_hash": "a4ce35b81fb3f4e42cdbc6961ee4b9b2f4ac41b9",
+            "target_url": "./SubUSDs/textures/WallWood_Rough_1.png",
+            "target_hash": "7816f5ceaa13de5e9f5aa72863230a01223e7406"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Materials/Textures/WhitePlastic_Color.png",
+            "source_hash": "710e8b7944163951f68de28b47262ed0356dbe6c",
+            "target_url": "./SubUSDs/textures/WhitePlastic_Color_1.png",
+            "target_hash": "672950f92734cfc1cb4dc65f81cd7014b8ccd313"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Materials/Textures/WhitePlastic_Normal.png",
+            "source_hash": "84c9d97901faffdc1d68bb3510901f714e04866e",
+            "target_url": "./SubUSDs/textures/WhitePlastic_Normal_1.png",
+            "target_hash": "abd950a81f24122d93c17031a0b9ae9b2323aafc"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Materials/Textures/WhitePlastic_Rough.png",
+            "source_hash": "b7f466a867a151e289fd343426a6e4f9e933db53",
+            "target_url": "./SubUSDs/textures/WhitePlastic_Rough_1.png",
+            "target_hash": "7ff86326d755371753794038d4699e119bbaa8ff"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/SM_Template_Map_Floor.usd",
+            "source_hash": "1ceb87461a73af6864edfb5f75b4c9c1f2a161ec",
+            "target_url": "./SubUSDs/SM_Template_Map_Floor_1.usd",
+            "target_hash": "ab4309bf9200847de0be3b2084063ce711c0d08d"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_bottom.usd",
+            "source_hash": "ffed256dbda8328b4accf724a7a7cf9281ce05d8",
+            "target_url": "./SubUSDs/Towel_Room01_floor_bottom_1.usd",
+            "target_hash": "b0d945945ab8fc934c2815b0b7e66b0888d0e041"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_rim_back.usd",
+            "source_hash": "e5cb2dda89609eefc632bfb2eb646f338f8c0fac",
+            "target_url": "./SubUSDs/Towel_Room01_floor_rim_back_1.usd",
+            "target_hash": "0c96063bc5ffdba450da42ccbcb0e548e5bf8e33"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_rim_back001.usd",
+            "source_hash": "06e904a58de32a94af939042cc1ee2141fbf1a2c",
+            "target_url": "./SubUSDs/Towel_Room01_floor_rim_back001_1.usd",
+            "target_hash": "3250ffe5643b3fcc376dde6cfeb884331ad6510d"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_rim_corner.usd",
+            "source_hash": "a08d4838c0eb98b0c87d1cd865de1aef3d8e60f5",
+            "target_url": "./SubUSDs/Towel_Room01_floor_rim_corner_1.usd",
+            "target_hash": "d218937346fc6cf766090476160ceb2555b0324a"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_rim_corner001.usd",
+            "source_hash": "ae3ca375440a1cd01e933fb2b3c6068d4e95da32",
+            "target_url": "./SubUSDs/Towel_Room01_floor_rim_corner001_1.usd",
+            "target_hash": "786cfb26600a1c6e41a3370e0850bbba423fdc83"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_rim_corner002.usd",
+            "source_hash": "1782e3f46709703212b55cb93e70c8c995efcbfd",
+            "target_url": "./SubUSDs/Towel_Room01_floor_rim_corner002_1.usd",
+            "target_hash": "91b2ee550f4fb0fa70e79801d69fc8aa7129430e"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_rim_corner003.usd",
+            "source_hash": "04ce746a3b6268c2be456c8289155d3c20988cdf",
+            "target_url": "./SubUSDs/Towel_Room01_floor_rim_corner003_1.usd",
+            "target_hash": "f8dd80c0e52455786abfe3be217e6ef7adcd7477"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_rim_corner004.usd",
+            "source_hash": "637c592b7de7ec066471fd5780957be3371fc0e8",
+            "target_url": "./SubUSDs/Towel_Room01_floor_rim_corner004_1.usd",
+            "target_hash": "8f4b8d51ee4529b2ce1d6ef2c8bce7832ee365de"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_rim_corner005.usd",
+            "source_hash": "abc7b6f85d253ca6ea030c1f428745e07eadf769",
+            "target_url": "./SubUSDs/Towel_Room01_floor_rim_corner005_1.usd",
+            "target_hash": "ce6fa9401a93cc2b714764c8980f205c9f93feeb"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_rim_corner006.usd",
+            "source_hash": "54e7cf564f3f1f5c77a20b1fde9298dd1a32d91a",
+            "target_url": "./SubUSDs/Towel_Room01_floor_rim_corner006_1.usd",
+            "target_hash": "b856f83c864e672da96a8cedd7245302aebaf2e6"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_rim_corner007.usd",
+            "source_hash": "d5f1885e1a7f3efb65e84b6fd795508222536758",
+            "target_url": "./SubUSDs/Towel_Room01_floor_rim_corner007_1.usd",
+            "target_hash": "dcf45251e5aea520857ca6a8697c116a836e6e73"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_rim_front_center.usd",
+            "source_hash": "a5ad95036ce2ab9eeb9ebcff6e2e4f1d24650015",
+            "target_url": "./SubUSDs/Towel_Room01_floor_rim_front_center_1.usd",
+            "target_hash": "756bd1c0211cf9e48555105ceba101004dac28d5"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_rim_front_center001.usd",
+            "source_hash": "41e42e7595b21f9dfcd48a06e49fafc979d1ed65",
+            "target_url": "./SubUSDs/Towel_Room01_floor_rim_front_center001_1.usd",
+            "target_hash": "1965898763ba54ce01555447d1f214111f394afb"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_rim_front_center_side.usd",
+            "source_hash": "300b3f37e944de0910899f7734f30ec50fd82eed",
+            "target_url": "./SubUSDs/Towel_Room01_floor_rim_front_center_side_1.usd",
+            "target_hash": "2e6e4e89c4422a54a9c2b2a0ba0ac85151aa32d7"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_rim_front_center_side001.usd",
+            "source_hash": "f15671550ea1ab306c0fc1cb48f433ed572b91e9",
+            "target_url": "./SubUSDs/Towel_Room01_floor_rim_front_center_side001_1.usd",
+            "target_hash": "5ac3f5d7b421e675ef873e173ef2c1049ea2599a"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_rim_front_center_side002.usd",
+            "source_hash": "f3f3516cfdaa739ac4ce73dbeaf097ccb6ff3b73",
+            "target_url": "./SubUSDs/Towel_Room01_floor_rim_front_center_side002_1.usd",
+            "target_hash": "5be42eb576b357c36b9bcf72fc244c7587850741"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_rim_front_center_side003.usd",
+            "source_hash": "c9abe1fc97b88f369cc3d2a1b71e6055f558d934",
+            "target_url": "./SubUSDs/Towel_Room01_floor_rim_front_center_side003_1.usd",
+            "target_hash": "46772909b58d0a94b02db998e3272f5df1e37b10"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_rim_side.usd",
+            "source_hash": "4a42b6302a57d25c88b35a2009382989c9215c83",
+            "target_url": "./SubUSDs/Towel_Room01_floor_rim_side_1.usd",
+            "target_hash": "f774dbc7b3612cd78772e770fd8d312ebdb06331"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_rim_side001.usd",
+            "source_hash": "ccdaf6156d9a050330b1de051c7045797e01f32d",
+            "target_url": "./SubUSDs/Towel_Room01_floor_rim_side001_1.usd",
+            "target_hash": "260e89dfd116b1ba097e7b4d4412ecf1d5597aa1"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_rim_side002.usd",
+            "source_hash": "6a448d3e84d52421f7719be5e229cecb5e7b4bc4",
+            "target_url": "./SubUSDs/Towel_Room01_floor_rim_side002_1.usd",
+            "target_hash": "ffe017c7f5e65a5d36f6a483f8df8f81643a1517"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_rim_side003.usd",
+            "source_hash": "1685dc66710c63499e33e09d57d2d76a60e5d8bc",
+            "target_url": "./SubUSDs/Towel_Room01_floor_rim_side003_1.usd",
+            "target_hash": "611abeab47bcc4a88378bfb75dc9a9c373fe7106"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_floor_top.usd",
+            "source_hash": "80e004ed61421b834a4fe90c7e8d2a42c3a02ce6",
+            "target_url": "./SubUSDs/Towel_Room01_floor_top_1.usd",
+            "target_hash": "a0ea220e717acb0fa24b20eb763b11815c46fdf4"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_florr_edge.usd",
+            "source_hash": "7e4c616b522ad49868241d13bb99e469f7d86256",
+            "target_url": "./SubUSDs/Towel_Room01_florr_edge_1.usd",
+            "target_hash": "282c40781604d68aaa0c63fbd73e0fba39045ca5"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_florr_edge001.usd",
+            "source_hash": "082a9b6b39e34a5dbec998fde7ff07c4d2b40af3",
+            "target_url": "./SubUSDs/Towel_Room01_florr_edge001_1.usd",
+            "target_hash": "ba1564643f8bf4c46b5758df64673976d55b0ce6"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_lamp.usd",
+            "source_hash": "db4fb9e59566e6918cd60e937e90adcd68d5f005",
+            "target_url": "./SubUSDs/Towel_Room01_lamp_1.usd",
+            "target_hash": "aecbc19e05979014a1d6f15ed058e25745bf0d54"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_lamp_frame.usd",
+            "source_hash": "466c132dbdc0d4ea882d7489e28c2c4a7a81dd8e",
+            "target_url": "./SubUSDs/Towel_Room01_lamp_frame_1.usd",
+            "target_hash": "07e5626e461cccd1196f11c1bf9c8e2be05c5dc2"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_wall_back.usd",
+            "source_hash": "cc65530ba7807d6def490690e25f791f9db170fc",
+            "target_url": "./SubUSDs/Towel_Room01_wall_back_1.usd",
+            "target_hash": "f33798b37f8ec7be76ce8ee7fb6b1f7bb7aff41b"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_wall_back001.usd",
+            "source_hash": "a4f1bca28a625ca38603ba8971874a492fd847b1",
+            "target_url": "./SubUSDs/Towel_Room01_wall_back001_1.usd",
+            "target_hash": "c6053f809726364ed467c7ec8c19c05e4542ed46"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_wall_corner.usd",
+            "source_hash": "6bb311c574dc7896f9948695719ded781293cbfe",
+            "target_url": "./SubUSDs/Towel_Room01_wall_corner_1.usd",
+            "target_hash": "f9a5cf1f707552c2ed38e1d3b73fb01ab7a65f25"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_wall_corner001.usd",
+            "source_hash": "0a059f950322080926910d684acab65862e2ca31",
+            "target_url": "./SubUSDs/Towel_Room01_wall_corner001_1.usd",
+            "target_hash": "ee7b10b4c1d948ea953c3bb496c50f21b754e923"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_wall_corner002.usd",
+            "source_hash": "be66e201c53c4257b3d82b4a8eb5ee911c5238e8",
+            "target_url": "./SubUSDs/Towel_Room01_wall_corner002_1.usd",
+            "target_hash": "f8f721a15dada332649f2413e73192ee58b2f0be"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_wall_corner003.usd",
+            "source_hash": "a33d13b27e7870b3e81f4e4d8194b49daae28121",
+            "target_url": "./SubUSDs/Towel_Room01_wall_corner003_1.usd",
+            "target_hash": "f89559b723dc4762c7c1f8adf9d073fec27581fc"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_wall_side.usd",
+            "source_hash": "936b579e9b757dbccd34e5fd427d8a59216de2a5",
+            "target_url": "./SubUSDs/Towel_Room01_wall_side_1.usd",
+            "target_hash": "f3c5639ca06ffaf8e2aab767e6d9c5ae62b0fdeb"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_wall_side001.usd",
+            "source_hash": "579dad269c877175912629c809a07e0e9ceaacc4",
+            "target_url": "./SubUSDs/Towel_Room01_wall_side001_1.usd",
+            "target_hash": "8953fb90cfd0dffbbc69ce64283241e9215f05f4"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_window.usd",
+            "source_hash": "2855e1746a5b33b616e57838b1903b3d20505b9d",
+            "target_url": "./SubUSDs/Towel_Room01_window_1.usd",
+            "target_hash": "601302fbfd0457aac612df993c778eb2d7d5e376"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_window1.usd",
+            "source_hash": "b3c74fc7b02c6faf2b927ee7fa6597a5c646a5e7",
+            "target_url": "./SubUSDs/Towel_Room01_window1_1.usd",
+            "target_hash": "5c4d713b2c276353d9d3488ea51e5aaaebbe2b84"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_window_frame_bottom001.usd",
+            "source_hash": "970e5d75624d5bd31677fddbd69d4cf6533aaf4e",
+            "target_url": "./SubUSDs/Towel_Room01_window_frame_bottom001_1.usd",
+            "target_hash": "14cd4e155f052c8593439a70d193329963889f7d"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_window_frame_bottom002.usd",
+            "source_hash": "55bf5f1ab41a83a53e6d1a3d7424574821238b77",
+            "target_url": "./SubUSDs/Towel_Room01_window_frame_bottom002_1.usd",
+            "target_hash": "75be0a8172065f67c606d8f0a3c89d4f5c831e77"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_window_frame_corner002.usd",
+            "source_hash": "1bec45d5f230c0ba30cab3a5a609cbfa47decd05",
+            "target_url": "./SubUSDs/Towel_Room01_window_frame_corner002_1.usd",
+            "target_hash": "a9aa67f1812ecb92e5a87dde964febb16cc632a3"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_window_frame_corner004.usd",
+            "source_hash": "1c81b2c7b19ec432a1b642135ce9388b0acf89a8",
+            "target_url": "./SubUSDs/Towel_Room01_window_frame_corner004_1.usd",
+            "target_hash": "9f94bbd160d443b2b83d6e6fec6c5d63a9aa3028"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_window_frame_corner005.usd",
+            "source_hash": "dbf66872e363d576e3f5072e6e52953d27e5c4cb",
+            "target_url": "./SubUSDs/Towel_Room01_window_frame_corner005_1.usd",
+            "target_hash": "82585655a740a28e650bac4a299a78c06b915fa2"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_window_frame_corner006.usd",
+            "source_hash": "931f924775e1cebd4b6a02ca2c878cee361a3e81",
+            "target_url": "./SubUSDs/Towel_Room01_window_frame_corner006_1.usd",
+            "target_hash": "826cf55d319703b8b79840cf024502fae7384c81"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_window_frame_side001.usd",
+            "source_hash": "040293769db9fab6b9e8dde3124d4eddeca11480",
+            "target_url": "./SubUSDs/Towel_Room01_window_frame_side001_1.usd",
+            "target_hash": "d41a88c414426cdcfd81e9770bdade63003b2e8e"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_window_frame_side002.usd",
+            "source_hash": "060d84f117ba3b8cdeb96a39226b7f2851281fb9",
+            "target_url": "./SubUSDs/Towel_Room01_window_frame_side002_1.usd",
+            "target_hash": "04e020621f31d4df7da885f63682f6c686817ea1"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_wood_wall_008.usd",
+            "source_hash": "31c2e8205cf8251de494c33d25076767cc4d3200",
+            "target_url": "./SubUSDs/Towel_Room01_wood_wall_008_1.usd",
+            "target_hash": "65e523b95e0d14cf9c83c1718091f3015c3a3eef"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_wood_wall_009.usd",
+            "source_hash": "9d20d1bc08012840a93bc65898a3535417603bbd",
+            "target_url": "./SubUSDs/Towel_Room01_wood_wall_009_1.usd",
+            "target_hash": "97a2e64eacd70299a2e7e8b3f30eaf739a36bbf0"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_wood_wall_1.usd",
+            "source_hash": "cb5e0c71799413d94f648d54e947739d6c8c2f84",
+            "target_url": "./SubUSDs/Towel_Room01_wood_wall_1_1.usd",
+            "target_hash": "ebd6c149b9a2c8b52a17bdbb31fba70f4478d012"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_wood_wall_2.usd",
+            "source_hash": "af657aeb7f13ca27d832a9eb9e473cf2dd2f0604",
+            "target_url": "./SubUSDs/Towel_Room01_wood_wall_2_1.usd",
+            "target_hash": "c4a96d153f3f6f92ed28dcd5d233727d09531c09"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_wood_wall_3.usd",
+            "source_hash": "5d9083cced0128b8a9109e1e1815edada81da022",
+            "target_url": "./SubUSDs/Towel_Room01_wood_wall_3_1.usd",
+            "target_hash": "fd43ae781f6f81f2cc1b3404d8f5871d20cd79f6"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_wood_wall_4.usd",
+            "source_hash": "a86181397e811280d3e6b21681e31f020b6ef6da",
+            "target_url": "./SubUSDs/Towel_Room01_wood_wall_4_1.usd",
+            "target_hash": "428d083774da8c984c2b8f09ab773b50218d34bd"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_wood_wall_5.usd",
+            "source_hash": "44735d4ce2fb5298b5921955f8424c62b166aaa3",
+            "target_url": "./SubUSDs/Towel_Room01_wood_wall_5_1.usd",
+            "target_hash": "3c005faf5a8d7abcb600f33fa50746dc207e7c65"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_wood_wall_6.usd",
+            "source_hash": "cf09af4d5a2a6380430b29a9ab47f81993c9a716",
+            "target_url": "./SubUSDs/Towel_Room01_wood_wall_6_1.usd",
+            "target_hash": "8f01ef8481f1c21b24a9a796410e81f5c54ef952"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/Towel_Room01_wood_wall_7.usd",
+            "source_hash": "0fa2661f0e48b470942de37b3fef1f6b90ac17e3",
+            "target_url": "./SubUSDs/Towel_Room01_wood_wall_7_1.usd",
+            "target_hash": "894412711750fd66ada6bed6a1c4676b53b59246"
+        },
+        {
+            "source_url": "https://omniverse-content-production.s3-us-west-2.amazonaws.com/Assets/Isaac/6.0/Isaac/Environments/Simple_Room/Props/table_low.usd",
+            "source_hash": "a5d24e885738a8eef5bc75c3db3beb55f50b7590",
+            "target_url": "./SubUSDs/table_low.usd",
+            "target_hash": "0c73961eac2846073213e458ee95435f433cbf99"
+        }
+    ]
+}

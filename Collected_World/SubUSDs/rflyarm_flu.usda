@@ -1,0 +1,601 @@
+#usda 1.0
+(
+    customLayerData = {
+        dictionary cameraSettings = {
+            dictionary Front = {
+                double3 position = (5, 0, 0)
+                double radius = 5
+            }
+            dictionary Perspective = {
+                double3 position = (1.92321830601233, 1.9232183060123318, 1.9232183794496633)
+                double3 target = (-3.978038431995401e-8, -3.9780381877463356e-8, 7.9560767529685e-8)
+            }
+            dictionary Right = {
+                double3 position = (0, -5, 0)
+                double radius = 5
+            }
+            dictionary Top = {
+                double3 position = (0, 0, 5)
+                double radius = 5
+            }
+            string boundCamera = "/OmniverseKit_Persp"
+        }
+        dictionary omni_layer = {
+            string authoring_layer = "./rflyarm_flu.usda"
+        }
+        dictionary renderSettings = {
+        }
+    }
+    defaultPrim = "rflyarm"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "rflyarm" (
+    prepend references = @./rflyarm.usda@
+)
+{
+    over "Geometry"
+    {
+        over "world"
+        {
+            over "flight_base"
+            {
+                point3f physics:centerOfMass = (2.5772e-8, 8.5615e-7, -0.015533)
+                quatf physics:principalAxes = (-0.7071068, -3.8540333e-7, 3.707614e-7, 0.7071067)
+                quatf xformOp:orient = (1, 0, 0, 0)
+
+                over "flight_base"
+                {
+                    quatf xformOp:orient:flu = (0, 1, 0, 0)
+                    uniform token[] xformOpOrder = ["xformOp:orient:flu", "xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                over "arm_link1"
+                {
+                    quatf xformOp:orient:flu = (0, 1, 0, 0)
+                    uniform token[] xformOpOrder = ["xformOp:orient:flu", "xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                over "flight_support_r1"
+                {
+                    quatf xformOp:orient:flu = (0, 1, 0, 0)
+                    uniform token[] xformOpOrder = ["xformOp:orient:flu", "xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                over "flight_con_r2"
+                {
+                    quatf xformOp:orient:flu = (0, 1, 0, 0)
+                    uniform token[] xformOpOrder = ["xformOp:orient:flu", "xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                over "flight_support_r2"
+                {
+                    quatf xformOp:orient:flu = (0, 1, 0, 0)
+                    uniform token[] xformOpOrder = ["xformOp:orient:flu", "xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                over "flight_con_r4"
+                {
+                    quatf xformOp:orient:flu = (0, 1, 0, 0)
+                    uniform token[] xformOpOrder = ["xformOp:orient:flu", "xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                over "flight_support_l1"
+                {
+                    quatf xformOp:orient:flu = (0, 1, 0, 0)
+                    uniform token[] xformOpOrder = ["xformOp:orient:flu", "xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                over "flight_con_l2"
+                {
+                    quatf xformOp:orient:flu = (0, 1, 0, 0)
+                    uniform token[] xformOpOrder = ["xformOp:orient:flu", "xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                over "flight_support_l2"
+                {
+                    quatf xformOp:orient:flu = (0, 1, 0, 0)
+                    uniform token[] xformOpOrder = ["xformOp:orient:flu", "xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                over "flight_con_l4"
+                {
+                    quatf xformOp:orient:flu = (0, 1, 0, 0)
+                    uniform token[] xformOpOrder = ["xformOp:orient:flu", "xformOp:translate", "xformOp:orient", "xformOp:scale"]
+                }
+
+                over "RotorVisuals"
+                {
+                    quatf xformOp:orient:flu = (0, 1, 0, 0)
+                    uniform token[] xformOpOrder = ["xformOp:orient:flu"]
+                }
+            }
+        }
+    }
+
+    over "Physics"
+    {
+        over "gripper_joint_r2" (
+            prepend apiSchemas = ["PhysxMimicJointAPI:rotX"]
+        )
+        {
+            float physxMimicJoint:rotX:gearing = 1
+            float physxMimicJoint:rotX:offset = 0
+            rel physxMimicJoint:rotX:referenceJoint = </rflyarm/Physics/gripper_joint_r1>
+            uniform token physxMimicJoint:rotX:referenceJointAxis = "rotX"
+        }
+
+        over "gripper_joint_r3" (
+            prepend apiSchemas = ["PhysxMimicJointAPI:rotX"]
+        )
+        {
+            float physxMimicJoint:rotX:gearing = 1
+            float physxMimicJoint:rotX:offset = 0
+            rel physxMimicJoint:rotX:referenceJoint = </rflyarm/Physics/gripper_joint_r1>
+            uniform token physxMimicJoint:rotX:referenceJointAxis = "rotX"
+        }
+
+        over "gripper_joint_l1" (
+            prepend apiSchemas = ["PhysxMimicJointAPI:rotX"]
+        )
+        {
+            float physxMimicJoint:rotX:gearing = 1
+            float physxMimicJoint:rotX:offset = 0
+            rel physxMimicJoint:rotX:referenceJoint = </rflyarm/Physics/gripper_joint_r1>
+            uniform token physxMimicJoint:rotX:referenceJointAxis = "rotX"
+        }
+
+        over "gripper_joint_l2" (
+            prepend apiSchemas = ["PhysxMimicJointAPI:rotX"]
+        )
+        {
+            float physxMimicJoint:rotX:gearing = 1
+            float physxMimicJoint:rotX:offset = 0
+            rel physxMimicJoint:rotX:referenceJoint = </rflyarm/Physics/gripper_joint_l1>
+            uniform token physxMimicJoint:rotX:referenceJointAxis = "rotX"
+        }
+
+        over "gripper_joint_l3" (
+            prepend apiSchemas = ["PhysxMimicJointAPI:rotX"]
+        )
+        {
+            float physxMimicJoint:rotX:gearing = 1
+            float physxMimicJoint:rotX:offset = 0
+            rel physxMimicJoint:rotX:referenceJoint = </rflyarm/Physics/gripper_joint_l1>
+            uniform token physxMimicJoint:rotX:referenceJointAxis = "rotX"
+        }
+
+        over "arm_joint1" (
+            prepend apiSchemas = ["PhysxTendonAxisRootAPI:jointFore1"]
+        )
+        {
+            bool[] isaac:actuator (
+                displayName = "Actuator"
+            )
+            string isaac:NameOverride (
+                displayName = "Joint Name Override"
+            )
+            token[] isaac:physics:DofOffsetOpOrder (
+                displayName = "Dof Offset Op Order"
+            )
+            point3f physics:localPos0 = (0, 0, 0)
+            quatf physics:localRot0 = (1, 0, 0, 0)
+            float physics:lowerLimit = -180
+            float physics:upperLimit = 180
+            float physxTendon:jointFore1:damping = 0.13
+            float[] physxTendon:jointFore1:gearing = [0]
+            uniform token[] physxTendon:jointFore1:jointAxis = ["rotX"]
+            float physxTendon:jointFore1:restLength = 0
+            float physxTendon:jointFore1:stiffness = 18
+            bool physxTendon:jointFore1:tendonEnabled = 1
+        }
+
+        over "flight_support_joint_r1"
+        {
+            point3f physics:localPos0 = (0.1286, 0.1175, 0.295)
+            quatf physics:localRot0 = (0.49999815, -0.5, -0.50000185, 0.5)
+        }
+
+        over "flight_con_joint_r2"
+        {
+            point3f physics:localPos0 = (0.1671, 0.02941, 0.22777)
+            quatf physics:localRot0 = (-0.49999815, -0.5, -0.50000185, -0.5)
+        }
+
+        over "flight_support_joint_r2"
+        {
+            point3f physics:localPos0 = (0.1286, -0.1175, 0.295)
+            quatf physics:localRot0 = (0.49999815, -0.5, -0.50000185, 0.5)
+        }
+
+        over "flight_con_joint_r4"
+        {
+            point3f physics:localPos0 = (0.1671, -0.027687, 0.22695)
+            quatf physics:localRot0 = (-0.49999815, -0.5, -0.50000185, -0.5)
+        }
+
+        over "flight_support_joint_l1"
+        {
+            point3f physics:localPos0 = (-0.1286, 0.1175, 0.295)
+            quatf physics:localRot0 = (-0.49999815, -0.5, -0.50000185, -0.5)
+        }
+
+        over "flight_con_joint_l2"
+        {
+            point3f physics:localPos0 = (-0.1671, 0.029412, 0.22777)
+            quatf physics:localRot0 = (0.49999815, -0.5, -0.50000185, 0.5)
+        }
+
+        over "flight_support_joint_l2"
+        {
+            point3f physics:localPos0 = (-0.16423, -0.10718, 0.26511)
+            quatf physics:localRot0 = (0.49999815, -0.5, -0.50000185, 0.5)
+        }
+
+        over "flight_con_joint_l4"
+        {
+            point3f physics:localPos0 = (-0.1671, -0.02941, 0.22777)
+            quatf physics:localRot0 = (0.49999815, -0.5, -0.50000185, 0.5)
+        }
+
+        over "arm_joint2" (
+            prepend apiSchemas = ["PhysxTendonAxisRootAPI:armJoint4", "PhysxTendonAxisAPI:jointFore1", "PhysxTendonAxisRootAPI:jointWrist2"]
+        )
+        {
+            bool[] isaac:actuator (
+                displayName = "Actuator"
+            )
+            string isaac:NameOverride (
+                displayName = "Joint Name Override"
+            )
+            token[] isaac:physics:DofOffsetOpOrder (
+                displayName = "Dof Offset Op Order"
+            )
+            float physics:lowerLimit = -45
+            float physics:upperLimit = 30
+            float physxTendon:armJoint4:damping = 0.06
+            float[] physxTendon:armJoint4:gearing = [1]
+            uniform token[] physxTendon:armJoint4:jointAxis = ["rotX"]
+            float physxTendon:armJoint4:restLength = 0
+            float physxTendon:armJoint4:stiffness = 32
+            bool physxTendon:armJoint4:tendonEnabled = 1
+            float[] physxTendon:jointFore1:gearing = [-1]
+            uniform token[] physxTendon:jointFore1:jointAxis = ["rotX"]
+            float physxTendon:jointWrist2:damping = 0.03
+            float[] physxTendon:jointWrist2:gearing = [-1]
+            uniform token[] physxTendon:jointWrist2:jointAxis = ["rotX"]
+            float physxTendon:jointWrist2:restLength = 0
+            float physxTendon:jointWrist2:stiffness = 13
+            bool physxTendon:jointWrist2:tendonEnabled = 1
+        }
+
+        over "arm_joint3" (
+            prepend apiSchemas = ["PhysxTendonAxisAPI:armJoint4", "PhysxTendonAxisAPI:jointFore1", "PhysxTendonAxisAPI:jointWrist2"]
+        )
+        {
+            bool[] isaac:actuator (
+                displayName = "Actuator"
+            )
+            string isaac:NameOverride (
+                displayName = "Joint Name Override"
+            )
+            token[] isaac:physics:DofOffsetOpOrder (
+                displayName = "Dof Offset Op Order"
+            )
+            float physics:lowerLimit = -45
+            float physics:upperLimit = 60
+            float[] physxTendon:armJoint4:gearing = [-1]
+            uniform token[] physxTendon:armJoint4:jointAxis = ["rotX"]
+            float[] physxTendon:jointFore1:gearing = [1]
+            uniform token[] physxTendon:jointFore1:jointAxis = ["rotX"]
+            float[] physxTendon:jointWrist2:gearing = [1]
+            uniform token[] physxTendon:jointWrist2:jointAxis = ["rotX"]
+        }
+
+        over "arm_joint5"
+        {
+            bool[] isaac:actuator (
+                displayName = "Actuator"
+            )
+            string isaac:NameOverride (
+                displayName = "Joint Name Override"
+            )
+            token[] isaac:physics:DofOffsetOpOrder (
+                displayName = "Dof Offset Op Order"
+            )
+            float physics:lowerLimit = -90
+            float physics:upperLimit = 90
+        }
+
+        over "arm_joint6"
+        {
+            bool[] isaac:actuator (
+                displayName = "Actuator"
+            )
+            string isaac:NameOverride (
+                displayName = "Joint Name Override"
+            )
+            token[] isaac:physics:DofOffsetOpOrder (
+                displayName = "Dof Offset Op Order"
+            )
+            float physics:lowerLimit = -90
+            float physics:upperLimit = 90
+        }
+
+        over "gripper_joint_r1"
+        {
+            bool[] isaac:actuator (
+                displayName = "Actuator"
+            )
+            string isaac:NameOverride (
+                displayName = "Joint Name Override"
+            )
+            token[] isaac:physics:DofOffsetOpOrder (
+                displayName = "Dof Offset Op Order"
+            )
+            float physics:lowerLimit = -30
+            float physics:upperLimit = 30
+        }
+
+        over "arm_joint4" (
+            prepend apiSchemas = ["PhysxTendonAxisAPI:armJoint4"]
+        )
+        {
+            bool[] isaac:actuator (
+                displayName = "Actuator"
+            )
+            string isaac:NameOverride (
+                displayName = "Joint Name Override"
+            )
+            token[] isaac:physics:DofOffsetOpOrder (
+                displayName = "Dof Offset Op Order"
+            )
+            float[] physxTendon:armJoint4:gearing = [1]
+            uniform token[] physxTendon:armJoint4:jointAxis = ["rotX"]
+        }
+
+        over "joint_fore1" (
+            prepend apiSchemas = ["PhysxTendonAxisAPI:jointFore1"]
+        )
+        {
+            float[] physxTendon:jointFore1:gearing = [1]
+            uniform token[] physxTendon:jointFore1:jointAxis = ["rotX"]
+        }
+
+        over "joint_wrist2" (
+            prepend apiSchemas = ["PhysxTendonAxisAPI:jointWrist2"]
+        )
+        {
+            float[] physxTendon:jointWrist2:gearing = [1]
+            uniform token[] physxTendon:jointWrist2:jointAxis = ["rotX"]
+        }
+
+        over "joint_wrist1" (
+            prepend apiSchemas = ["PhysxMimicJointAPI:rotX", "PhysxTendonAxisAPI:jointWrist2"]
+        )
+        {
+            bool[] isaac:actuator (
+                displayName = "Actuator"
+            )
+            string isaac:NameOverride (
+                displayName = "Joint Name Override"
+            )
+            token[] isaac:physics:DofOffsetOpOrder (
+                displayName = "Dof Offset Op Order"
+            )
+            float physxMimicJoint:rotX:gearing = -1
+            rel physxMimicJoint:rotX:referenceJoint = </rflyarm/Physics/arm_joint2>
+            float[] physxTendon:jointWrist2:gearing = [0]
+            uniform token[] physxTendon:jointWrist2:jointAxis = ["rotX"]
+        }
+
+        over "joint_fore3" (
+            prepend apiSchemas = ["PhysxMimicJointAPI:rotX"]
+        )
+        {
+            bool[] isaac:actuator (
+                displayName = "Actuator"
+            )
+            string isaac:NameOverride (
+                displayName = "Joint Name Override"
+            )
+            token[] isaac:physics:DofOffsetOpOrder (
+                displayName = "Dof Offset Op Order"
+            )
+            rel physxMimicJoint:rotX:referenceJoint = </rflyarm/Physics/arm_joint2>
+        }
+
+        over "joint_fore2" (
+            prepend apiSchemas = ["PhysxMimicJointAPI:rotX"]
+        )
+        {
+            bool[] isaac:actuator (
+                displayName = "Actuator"
+            )
+            string isaac:NameOverride (
+                displayName = "Joint Name Override"
+            )
+            token[] isaac:physics:DofOffsetOpOrder (
+                displayName = "Dof Offset Op Order"
+            )
+            rel physxMimicJoint:rotX:referenceJoint = </rflyarm/Physics/arm_joint3>
+        }
+    }
+}
+
+def "Render" (
+    hide_in_stage_window = true
+    no_delete = true
+)
+{
+    def "OmniverseKit"
+    {
+        def "HydraTextures" (
+            hide_in_stage_window = true
+            no_delete = true
+        )
+        {
+            def RenderProduct "omni_kit_widget_viewport_ViewportTexture_0" (
+                prepend apiSchemas = ["OmniRtxSettingsCommonAdvancedAPI_1", "OmniRtxSettingsRtAdvancedAPI_1", "OmniRtxSettingsPtAdvancedAPI_1", "OmniRtxPostColorGradingAPI_1", "OmniRtxPostChromaticAberrationAPI_1", "OmniRtxPostBloomPhysicalAPI_1", "OmniRtxPostMatteObjectAPI_1", "OmniRtxPostCompositingAPI_1", "OmniRtxPostDofAPI_1", "OmniRtxPostMotionBlurAPI_1", "OmniRtxPostTvNoiseAPI_1", "OmniRtxPostTonemapIrayReinhardAPI_1", "OmniRtxPostDebugSettingsAPI_1", "OmniRtxDebugSettingsAPI_1"]
+                hide_in_stage_window = true
+                no_delete = true
+            )
+            {
+                rel camera = </OmniverseKit_Persp>
+                token omni:rtx:ambientOcclusion:denoiserMode = "none"
+                token omni:rtx:background:source:texture:textureMode = "repeatMirrored"
+                token omni:rtx:background:source:type = "domeLight"
+                bool omni:rtx:debug:view:pixelDebug:enableFixedTextPos = 1
+                token omni:rtx:directLighting:sampledLighting:denoisingTechnique = "None"
+                bool omni:rtx:dlss:frameGeneration = 0
+                float3 omni:rtx:domeLight:rotationAxis = (0, 0, 1)
+                bool omni:rtx:indirectDiffuse:denoiser:enabled = 0
+                bool omni:rtx:material:db:syncLoads = 1
+                token omni:rtx:post:dlss:execMode = "performance"
+                bool omni:rtx:post:registeredCompositing:invertColorCorrection = 1
+                bool omni:rtx:post:registeredCompositing:invertToneMap = 1
+                bool omni:rtx:pt:adaptiveSampling:filterError = 0
+                uint omni:rtx:pt:adaptiveSampling:fixedSppIterations = 2
+                uint omni:rtx:pt:maxSamplesPerLaunch = 2073600
+                uint omni:rtx:pt:mgpu:maxPixelsPerRegionExponent = 12
+                bool omni:rtx:reflections:denoiser:enabled = 0
+                token omni:rtx:rendermode = "RealTimePathTracing"
+                color3f omni:rtx:rt:ambientLight:color = (0.1, 0.1, 0.1)
+                bool omni:rtx:rt:demoire = 0
+                bool omni:rtx:rt:lightcache:spatialCache:dontResolveConflicts = 1
+                int omni:rtx:rt:sss:samples = 1
+                uint omni:rtx:rtpt:maxVolumeBounces = 15
+                float omni:rtx:rtpt:modulatingRoughnessThreshold = 0.08
+                bool omni:rtx:scene:hydra:materialSyncLoads = 1
+                bool omni:rtx:scene:hydra:mdlMaterialWarmup = 1
+                rel orderedVars = </Render/Vars/LdrColor>
+                custom bool overrideClipRange = 0
+                uniform int2 resolution = (1280, 720)
+            }
+        }
+    }
+
+    def RenderSettings "OmniverseGlobalRenderSettings" (
+        prepend apiSchemas = ["OmniRtxSettingsGlobalRtAdvancedAPI_1", "OmniRtxSettingsGlobalPtAdvancedAPI_1"]
+        no_delete = true
+    )
+    {
+        rel products = </Render/OmniverseKit/HydraTextures/omni_kit_widget_viewport_ViewportTexture_0>
+    }
+
+    def "Vars"
+    {
+        def RenderVar "LdrColor" (
+            hide_in_stage_window = true
+            no_delete = true
+        )
+        {
+            uniform string sourceName = "LdrColor"
+            uniform token sourceType = "raw"
+        }
+    }
+}
+
+over "OmniverseKit_Persp" (
+    prepend apiSchemas = ["OmniRtxCameraAutoExposureAPI_1", "OmniRtxCameraExposureAPI_1"]
+    customData = {
+        dictionary omni = {
+            dictionary kit = {
+                bool hide_in_stage_window = 1
+                bool no_delete = 1
+            }
+        }
+    }
+    hide_in_stage_window = true
+    kind = "component"
+    no_delete = true
+)
+{
+    float2 clippingRange = (0.01, 10000000)
+    float exposure:fStop = 5
+    float exposure:responsivity = 1.1026709
+    float exposure:time = 0.02
+    float focalLength = 18.147562
+    float focusDistance = 400
+    custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -3.331111862458969)
+    float3 xformOp:rotateXYZ = (54.73561, -6.3611094e-15, 135)
+    float3 xformOp:scale = (1, 1, 1)
+    double3 xformOp:translate = (1.92321830601233, 1.9232183060123318, 1.9232183794496633)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+}
+
+over "OmniverseKit_Front" (
+    customData = {
+        dictionary omni = {
+            dictionary kit = {
+                bool hide_in_stage_window = 1
+                bool no_delete = 1
+            }
+        }
+    }
+    hide_in_stage_window = true
+    kind = "component"
+    no_delete = true
+)
+{
+    float2 clippingRange = (1, 10000000)
+    float horizontalAperture = 50
+    custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -5)
+    token projection = "orthographic"
+    float verticalAperture = 50
+    float3 xformOp:rotateXYZ = (90, -1.2722219e-14, 90)
+    float3 xformOp:scale = (1, 1, 1)
+    double3 xformOp:translate = (5, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+}
+
+over "OmniverseKit_Right" (
+    customData = {
+        dictionary omni = {
+            dictionary kit = {
+                bool hide_in_stage_window = 1
+                bool no_delete = 1
+            }
+        }
+    }
+    hide_in_stage_window = true
+    kind = "component"
+    no_delete = true
+)
+{
+    float2 clippingRange = (1, 10000000)
+    float horizontalAperture = 50
+    custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -5)
+    token projection = "orthographic"
+    float verticalAperture = 50
+    float3 xformOp:rotateXYZ = (90, -1.41245e-30, 1.2722219e-14)
+    float3 xformOp:scale = (1, 1, 1)
+    double3 xformOp:translate = (0, -5, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+}
+
+over "OmniverseKit_Top" (
+    customData = {
+        dictionary omni = {
+            dictionary kit = {
+                bool hide_in_stage_window = 1
+                bool no_delete = 1
+            }
+        }
+    }
+    hide_in_stage_window = true
+    kind = "component"
+    no_delete = true
+)
+{
+    float2 clippingRange = (1, 10000000)
+    float horizontalAperture = 50
+    custom uniform vector3d omni:kit:centerOfInterest = (0, 0, -5)
+    token projection = "orthographic"
+    float verticalAperture = 50
+    float3 xformOp:rotateXYZ = (-1.2722219e-14, -7.016709e-15, -90)
+    float3 xformOp:scale = (1, 1, 1)
+    double3 xformOp:translate = (0, 0, 5)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+}

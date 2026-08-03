@@ -1,0 +1,19 @@
+"""Fixed runtime configuration for the public Rflyarm launcher."""
+
+from __future__ import annotations
+
+
+DEVICE = "cuda:0"
+PHYSICS_DT = 1.0 / 250.0
+RENDER_INTERVAL = 4
+
+FLIGHT_TARGET_XY = (0.0, 0.0)
+TAKEOFF_ALTITUDE_M = 1.0
+
+VIEW_EYE = (4.5, 4.5, 3.2)
+VIEW_TARGET = (0.0, 0.0, 1.0)
+
+CEILING_BULB_GRASP_RING_RADIUS_M = 0.01525
+CEILING_BULB_GRASP_RING_LOCAL_Z_M = -0.059375
+CEILING_BULB_GRASP_RING_AXIAL_WIDTH_M = 0.004
+CEILING_BULB_GRASP_RING_SEGMENTS = 64

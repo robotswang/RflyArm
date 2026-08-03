@@ -1,0 +1,881 @@
+#usda 1.0
+(
+    customLayerData = {
+        string creator = "URDF USD Converter v0.1.3"
+    }
+    defaultPrim = "flight"
+    doc = """Generated from Composed Stage of root layer /tmp/tmptc9t09tu/flight.usdc
+
+
+Generated from Composed Stage of root layer /tmp/urdf_import_flight_nc2xxj95/usdex_flight/flight.usdc
+
+
+Generated from Composed Stage of root layer /tmp/urdf_import_flight_nc2xxj95/temp_flight/flight.usd
+
+
+Generated from Composed Stage of root layer /home/ubuntu22/ST_Innovation/flight/urdf/flight/payloads/base.usd
+"""
+    kilogramsPerUnit = 1
+    metersPerUnit = 1
+    subLayers = [
+        @./physics.usda@
+    ]
+    upAxis = "Z"
+)
+
+over "flight"
+{
+    over "Physics"
+    {
+        def MjcActuator "arm_joint1_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/arm_joint1>
+        }
+
+        def MjcActuator "arm_joint2_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/arm_joint2>
+        }
+
+        def MjcActuator "arm_joint3_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/arm_joint3>
+        }
+
+        def MjcActuator "arm_joint4_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/arm_joint4>
+        }
+
+        def MjcActuator "arm_joint5_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/arm_joint5>
+        }
+
+        def MjcActuator "arm_joint6_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/arm_joint6>
+        }
+
+        def MjcActuator "gripper_joint_r1_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/gripper_joint_r1>
+        }
+
+        def MjcActuator "gripper_joint_r2_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/gripper_joint_r2>
+        }
+
+        def MjcActuator "gripper_joint_r3_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/gripper_joint_r3>
+        }
+
+        def MjcActuator "gripper_joint_l1_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/gripper_joint_l1>
+        }
+
+        def MjcActuator "gripper_joint_l2_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/gripper_joint_l2>
+        }
+
+        def MjcActuator "gripper_joint_l3_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/gripper_joint_l3>
+        }
+
+        def MjcActuator "joint_wrist1_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/joint_wrist1>
+        }
+
+        def MjcActuator "joint_wrist2_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/joint_wrist2>
+        }
+
+        def MjcActuator "joint_fore1_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/joint_fore1>
+        }
+
+        def MjcActuator "joint_fore2_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/joint_fore2>
+        }
+
+        def MjcActuator "joint_fore3_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/joint_fore3>
+        }
+
+        def MjcActuator "flight_support_joint_r1_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/flight_support_joint_r1>
+        }
+
+        def MjcActuator "flight_con_joint_r1_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/flight_con_joint_r1>
+        }
+
+        def MjcActuator "flight_joint_r1_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/flight_joint_r1>
+        }
+
+        def MjcActuator "flight_con_joint_r2_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/flight_con_joint_r2>
+        }
+
+        def MjcActuator "flight_support_joint_r2_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/flight_support_joint_r2>
+        }
+
+        def MjcActuator "flight_con_joint_r3_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/flight_con_joint_r3>
+        }
+
+        def MjcActuator "flight_joint_r2_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/flight_joint_r2>
+        }
+
+        def MjcActuator "flight_con_joint_r4_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/flight_con_joint_r4>
+        }
+
+        def MjcActuator "flight_support_joint_l1_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/flight_support_joint_l1>
+        }
+
+        def MjcActuator "flight_con_joint_l1_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/flight_con_joint_l1>
+        }
+
+        def MjcActuator "flight_joint_l1_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/flight_joint_l1>
+        }
+
+        def MjcActuator "flight_con_joint_l2_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/flight_con_joint_l2>
+        }
+
+        def MjcActuator "flight_support_joint_l2_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/flight_support_joint_l2>
+        }
+
+        def MjcActuator "flight_con_joint_l3_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/flight_con_joint_l3>
+        }
+
+        def MjcActuator "flight_joint_l2_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/flight_joint_l2>
+        }
+
+        def MjcActuator "flight_con_joint_l4_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            prepend rel mjc:target = </flight/Physics/flight_con_joint_l4>
+        }
+
+        over "arm_joint1" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "arm_joint2" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "arm_joint3" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "arm_joint4" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "arm_joint5" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "arm_joint6" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "gripper_joint_r1" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "gripper_joint_r2" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "gripper_joint_r3" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "gripper_joint_l1" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "gripper_joint_l2" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "gripper_joint_l3" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "joint_wrist1" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "joint_wrist2" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "joint_fore1" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "joint_fore2" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "joint_fore3" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "flight_support_joint_r1" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "flight_con_joint_r1" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "flight_joint_r1" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "flight_con_joint_r2" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "flight_support_joint_r2" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "flight_con_joint_r3" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "flight_joint_r2" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "flight_con_joint_r4" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "flight_support_joint_l1" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "flight_con_joint_l1" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "flight_joint_l1" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "flight_con_joint_l2" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "flight_support_joint_l2" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "flight_con_joint_l3" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "flight_joint_l2" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+
+        over "flight_con_joint_l4" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+        )
+        {
+        }
+    }
+
+    over "Geometry"
+    {
+        over "world"
+        {
+            over "flight_base"
+            {
+                over "arm_link1"
+                {
+                    over "arm_link2"
+                    {
+                        over "arm_link3"
+                        {
+                            over "arm_link4"
+                            {
+                                over "arm_link5"
+                                {
+                                    over "arm_link6"
+                                    {
+                                        over "gripper_r1"
+                                        {
+                                            over "gripper_r2"
+                                            {
+                                                over "gripper_r2"
+                                                {
+                                                }
+
+                                                over "gripper_r2_1"
+                                                {
+                                                }
+                                            }
+
+                                            over "gripper_r1"
+                                            {
+                                            }
+
+                                            over "gripper_r1_1"
+                                            {
+                                            }
+                                        }
+
+                                        over "gripper_r3"
+                                        {
+                                            over "gripper_r3"
+                                            {
+                                            }
+
+                                            over "gripper_r3_1"
+                                            {
+                                            }
+                                        }
+
+                                        over "gripper_l1"
+                                        {
+                                            over "gripper_l2"
+                                            {
+                                                over "gripper_l2"
+                                                {
+                                                }
+
+                                                over "gripper_l2_1"
+                                                {
+                                                }
+                                            }
+
+                                            over "gripper_l1"
+                                            {
+                                            }
+
+                                            over "gripper_l1_1"
+                                            {
+                                            }
+                                        }
+
+                                        over "gripper_l3"
+                                        {
+                                            over "gripper_l3"
+                                            {
+                                            }
+
+                                            over "gripper_l3_1"
+                                            {
+                                            }
+                                        }
+
+                                        over "arm_link6"
+                                        {
+                                        }
+
+                                        over "arm_link6_1"
+                                        {
+                                        }
+                                    }
+
+                                    over "arm_link5"
+                                    {
+                                    }
+
+                                    over "arm_link5_1"
+                                    {
+                                    }
+                                }
+
+                                over "arm_link4"
+                                {
+                                }
+
+                                over "arm_link4_1"
+                                {
+                                }
+                            }
+
+                            over "arm_link3"
+                            {
+                            }
+
+                            over "arm_link3_1"
+                            {
+                            }
+                        }
+
+                        over "arm_wrist_link1"
+                        {
+                            over "arm_wrist_link2"
+                            {
+                                over "arm_wrist_link2"
+                                {
+                                }
+
+                                over "arm_wrist_link2_1"
+                                {
+                                }
+                            }
+
+                            over "arm_wrist_link1"
+                            {
+                            }
+
+                            over "arm_wrist_link1_1"
+                            {
+                            }
+                        }
+
+                        over "arm_link2"
+                        {
+                        }
+
+                        over "arm_link2_1"
+                        {
+                        }
+                    }
+
+                    over "arm_fore_link1"
+                    {
+                        over "arm_fore_link2"
+                        {
+                            over "arm_fore_link2"
+                            {
+                            }
+
+                            over "arm_fore_link2_1"
+                            {
+                            }
+                        }
+
+                        over "arm_fore_link1"
+                        {
+                        }
+
+                        over "arm_fore_link1_1"
+                        {
+                        }
+                    }
+
+                    over "arm_fore_link3"
+                    {
+                        over "arm_fore_link3"
+                        {
+                        }
+
+                        over "arm_fore_link3_1"
+                        {
+                        }
+                    }
+
+                    over "arm_link1"
+                    {
+                    }
+
+                    over "arm_link1_1"
+                    {
+                    }
+                }
+
+                over "flight_support_r1"
+                {
+                    over "flight_con_r1"
+                    {
+                        over "flight_con_r1"
+                        {
+                        }
+
+                        over "flight_con_r1_1"
+                        {
+                        }
+                    }
+
+                    over "flight_link_r1"
+                    {
+                        over "flight_link_r1"
+                        {
+                        }
+
+                        over "flight_link_r1_1"
+                        {
+                        }
+                    }
+
+                    over "flight_support_r1"
+                    {
+                    }
+
+                    over "flight_support_r1_1"
+                    {
+                    }
+                }
+
+                over "flight_con_r2"
+                {
+                    over "flight_con_r2"
+                    {
+                    }
+
+                    over "flight_con_r2_1"
+                    {
+                    }
+                }
+
+                over "flight_support_r2"
+                {
+                    over "flight_con_r3"
+                    {
+                        over "flight_con_r3"
+                        {
+                        }
+
+                        over "flight_con_r3_1"
+                        {
+                        }
+                    }
+
+                    over "flight_link_r2"
+                    {
+                        over "flight_link_r2"
+                        {
+                        }
+
+                        over "flight_link_r2_1"
+                        {
+                        }
+                    }
+
+                    over "flight_support_r2"
+                    {
+                    }
+
+                    over "flight_support_r2_1"
+                    {
+                    }
+                }
+
+                over "flight_con_r4"
+                {
+                    over "flight_con_r4"
+                    {
+                    }
+
+                    over "flight_con_r4_1"
+                    {
+                    }
+                }
+
+                over "flight_support_l1"
+                {
+                    over "flight_con_l1"
+                    {
+                        over "flight_con_l1"
+                        {
+                        }
+
+                        over "flight_con_l1_1"
+                        {
+                        }
+                    }
+
+                    over "flight_link_l1"
+                    {
+                        over "flight_link_l1"
+                        {
+                        }
+
+                        over "flight_link_l1_1"
+                        {
+                        }
+                    }
+
+                    over "flight_support_l1"
+                    {
+                    }
+
+                    over "flight_support_l1_1"
+                    {
+                    }
+                }
+
+                over "flight_con_l2"
+                {
+                    over "flight_con_l2"
+                    {
+                    }
+
+                    over "flight_con_l2_1"
+                    {
+                    }
+                }
+
+                over "flight_support_l2"
+                {
+                    over "flight_con_l3"
+                    {
+                        over "flight_con_l3"
+                        {
+                        }
+
+                        over "flight_con_l3_1"
+                        {
+                        }
+                    }
+
+                    over "flight_link_l2"
+                    {
+                        over "flight_link_l2"
+                        {
+                        }
+
+                        over "flight_link_l2_1"
+                        {
+                        }
+                    }
+
+                    over "flight_support_l2"
+                    {
+                    }
+
+                    over "flight_support_l2_1"
+                    {
+                    }
+                }
+
+                over "flight_con_l4"
+                {
+                    over "flight_con_l4"
+                    {
+                    }
+
+                    over "flight_con_l4_1"
+                    {
+                    }
+                }
+
+                over "flight_base"
+                {
+                }
+
+                over "flight_base_1"
+                {
+                }
+            }
+        }
+    }
+
+    over "Materials"
+    {
+    }
+
+    over "VisualMaterials"
+    {
+    }
+}
+

@@ -1,0 +1,113 @@
+#usda 1.0
+(
+    defaultPrim = "rflyarm"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "rflyarm" (
+    prepend references = @./flight.usda@
+)
+{
+    over "Geometry"
+    {
+        over "world"
+        {
+            over "flight_base"
+            {
+                def Xform "RotorVisuals"
+                {
+                    def Xform "rotor_1"
+                    {
+                        float xformOp:rotateZ = 0
+                        double3 xformOp:translate = (0.508, 0, 0.03)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+
+                        def Xform "propeller" (
+                            prepend references = @./propeller.usd@
+                        )
+                        {
+                            double3 xformOp:scale = (3, 3, 3)
+                            uniform token[] xformOpOrder = ["xformOp:scale"]
+                        }
+                    }
+
+                    def Xform "rotor_2"
+                    {
+                        float xformOp:rotateZ = 0
+                        double3 xformOp:translate = (0.254, 0.4399, 0.03)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+
+                        def Xform "propeller" (
+                            prepend references = @./propeller.usd@
+                        )
+                        {
+                            double3 xformOp:scale = (3, 3, 3)
+                            uniform token[] xformOpOrder = ["xformOp:scale"]
+                        }
+                    }
+
+                    def Xform "rotor_3"
+                    {
+                        float xformOp:rotateZ = 0
+                        double3 xformOp:translate = (-0.254, 0.4399, 0.03)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+
+                        def Xform "propeller" (
+                            prepend references = @./propeller.usd@
+                        )
+                        {
+                            double3 xformOp:scale = (3, 3, 3)
+                            uniform token[] xformOpOrder = ["xformOp:scale"]
+                        }
+                    }
+
+                    def Xform "rotor_4"
+                    {
+                        float xformOp:rotateZ = 0
+                        double3 xformOp:translate = (-0.508, 0, 0.03)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+
+                        def Xform "propeller" (
+                            prepend references = @./propeller.usd@
+                        )
+                        {
+                            double3 xformOp:scale = (3, 3, 3)
+                            uniform token[] xformOpOrder = ["xformOp:scale"]
+                        }
+                    }
+
+                    def Xform "rotor_5"
+                    {
+                        float xformOp:rotateZ = 0
+                        double3 xformOp:translate = (-0.254, -0.4399, 0.03)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+
+                        def Xform "propeller" (
+                            prepend references = @./propeller.usd@
+                        )
+                        {
+                            double3 xformOp:scale = (3, 3, 3)
+                            uniform token[] xformOpOrder = ["xformOp:scale"]
+                        }
+                    }
+
+                    def Xform "rotor_6"
+                    {
+                        float xformOp:rotateZ = 0
+                        double3 xformOp:translate = (0.254, -0.4399, 0.03)
+                        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+
+                        def Xform "propeller" (
+                            prepend references = @./propeller.usd@
+                        )
+                        {
+                            double3 xformOp:scale = (3, 3, 3)
+                            uniform token[] xformOpOrder = ["xformOp:scale"]
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

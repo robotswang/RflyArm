@@ -1,0 +1,436 @@
+"""ROS 2 message bridge for flight, arm, gripper, task, clock and camera state."""
+
+from __future__ import annotations
+
+import json
+import math
+
+from simulation.ros.bootstrap import ensure_isaac_ros_python_path
+
+
+ensure_isaac_ros_python_path()
+
+import rclpy
+from builtin_interfaces.msg import Time
+from geometry_msgs.msg import PoseStamped
+from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
+from rosgraph_msgs.msg import Clock
+from sensor_msgs.msg import JointState
+from std_msgs.msg import Float64MultiArray, String
+
+from simulation.robot.arm_kinematics import EndEffectorPose
+from simulation.robot.arm_motion import ArmCartesianMotion
+from simulation.ros.contract import (
+    DEFAULT_PUBLISH_CONFIG,
+    FRAMES,
+    GRIPPER_COMMAND_NAME,
+    ROS_NODE_NAME,
+    TOPICS,
+    validate_positive_rate,
+)
+from simulation.ros.depth_camera_publisher import DepthCameraRos2Publisher
+from simulation.ros.task_interface import TaskInterface
+
+
+class RflyarmRos2Bridge:
+    """Expose the current Rflyarm ROS 2 command and state contract.
+
+    ``/task/command`` action ``takeoff`` is the sole transition out of the
+    initial fixed state.  ``/drone/cmd_pose`` is accepted only after that
+    transition.  A supplied camera adds RGB-D and ``CameraInfo`` topics
+    without changing the control contract.
+    """
+
+    def __init__(
+        self,
+        gripper_controller,
+        arm_controller,
+        flight_controller,
+        depth_camera=None,
+        request_takeoff=None,
+        takeoff_enabled=None,
+        publish_hz: float = DEFAULT_PUBLISH_CONFIG.state_hz,
+        camera_publish_hz: float = DEFAULT_PUBLISH_CONFIG.camera_hz,
+        ceiling_bulb=None,
+    ) -> None:
+        self.gripper = gripper_controller
+        self.arm = arm_controller
+        self.flight = flight_controller
+        self.arm_motion = ArmCartesianMotion(self.arm)
+        self.task_interface = TaskInterface(
+            flight_controller=self.flight,
+            request_takeoff=request_takeoff,
+            takeoff_enabled=takeoff_enabled,
+            ceiling_bulb=ceiling_bulb,
+        )
+        self.publish_period = 1.0 / validate_positive_rate(
+            publish_hz, "publish_hz"
+        )
+        self.camera_publish_hz = validate_positive_rate(
+            camera_publish_hz, "camera_publish_hz"
+        )
+        self.publish_accumulator = 0.0
+        self.last_sim_time_ns = -1
+
+        self._owns_rclpy_context = not rclpy.ok()
+        if self._owns_rclpy_context:
+            rclpy.init(args=None)
+        self.node = rclpy.create_node(ROS_NODE_NAME)
+        qos = QoSProfile(
+            history=HistoryPolicy.KEEP_LAST,
+            depth=DEFAULT_PUBLISH_CONFIG.state_queue_depth,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.VOLATILE,
+        )
+        clock_qos = QoSProfile(
+            history=HistoryPolicy.KEEP_LAST,
+            depth=DEFAULT_PUBLISH_CONFIG.clock_queue_depth,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.VOLATILE,
+        )
+        self.joint_state_publisher = self.node.create_publisher(
+            JointState, TOPICS.joint_states, qos
+        )
+        self.arm_ee_position_publisher = self.node.create_publisher(
+            Float64MultiArray, TOPICS.arm_ee_position, qos
+        )
+        self.drone_pose_publisher = self.node.create_publisher(
+            PoseStamped, TOPICS.drone_pose, qos
+        )
+        self.task_state_publisher = self.node.create_publisher(
+            String, TOPICS.task_state, qos
+        )
+        self.clock_publisher = self.node.create_publisher(
+            Clock, TOPICS.clock, clock_qos
+        )
+        self.depth_camera_publisher = (
+            DepthCameraRos2Publisher(
+                self.node,
+                depth_camera,
+                publish_hz=self.camera_publish_hz,
+            )
+            if depth_camera is not None
+            else None
+        )
+        self.node.create_subscription(
+            JointState,
+            TOPICS.joint_command,
+            self._joint_command_callback,
+            qos,
+        )
+        self.node.create_subscription(
+            Float64MultiArray,
+            TOPICS.arm_command_ee_position,
+            self._arm_ee_position_callback,
+            qos,
+        )
+        self.node.create_subscription(
+            PoseStamped,
+            TOPICS.drone_command_pose,
+            self._flight_command_callback,
+            qos,
+        )
+        self.node.create_subscription(
+            String,
+            TOPICS.task_command,
+            self._task_command_callback,
+            qos,
+        )
+        camera_topics = (
+            f", {TOPICS.color_image}, {TOPICS.depth_image}, camera_info"
+            if self.depth_camera_publisher is not None
+            else ""
+        )
+        commandable = list(self.arm.joint_names) + [GRIPPER_COMMAND_NAME]
+        self.node.get_logger().info(
+            f"Rflyarm ROS ready: {TOPICS.joint_command} "
+            f"name={commandable}, "
+            f"{TOPICS.arm_command_ee_position}, {TOPICS.arm_ee_position}, "
+            f"{TOPICS.drone_command_pose}, "
+            f"{TOPICS.drone_pose}, {TOPICS.joint_states}, "
+            f"{TOPICS.task_command}, {TOPICS.task_state}{camera_topics}"
+        )
+        self.node.get_logger().info(
+            "FK orientation calibration ready; asset/model pitch bias is removed "
+            "before IK and EE feedback"
+        )
+
+    @staticmethod
+    def _stamp(sim_time_ns: int) -> Time:
+        stamp = Time()
+        stamp.sec = int(sim_time_ns // 1_000_000_000)
+        stamp.nanosec = int(sim_time_ns % 1_000_000_000)
+        return stamp
+
+    def _joint_command_callback(self, message: JointState) -> None:
+        try:
+            if len(message.name) != len(message.position):
+                raise ValueError(
+                    "Joint command name and position arrays must have equal length"
+                )
+            arm_names = []
+            arm_positions = []
+            gripper_names = []
+            gripper_positions = []
+            seen_names = set()
+            for name, position in zip(message.name, message.position):
+                if name in seen_names:
+                    raise ValueError(f"Duplicate joint command: {name}")
+                seen_names.add(name)
+                numeric_position = float(position)
+                if not math.isfinite(numeric_position):
+                    raise ValueError(f"Target for {name} must be finite")
+                if name in self.arm.joint_names:
+                    arm_names.append(name)
+                    arm_positions.append(numeric_position)
+                elif name == GRIPPER_COMMAND_NAME:
+                    gripper_names.append(name)
+                    gripper_positions.append(numeric_position)
+                else:
+                    raise ValueError(
+                        f"Unknown joint '{name}'; expected one of "
+                        f"{self.arm.joint_names} or '{GRIPPER_COMMAND_NAME}'"
+                    )
+            # Validate the complete message before changing either controller.
+            # A single JointState can still update arm and gripper together.
+            self.arm.set_named_targets(arm_names, arm_positions)
+            self.gripper.set_named_targets(gripper_names, gripper_positions)
+            # Gripper commands are independent of the arm Cartesian path.  A
+            # gripper-only message must neither cancel the EE trajectory nor
+            # erase the repeated-position history used by the next attitude
+            # stroke.
+            if arm_names:
+                self.arm_motion.cancel()
+        except Exception as exc:
+            self.node.get_logger().error(f"Rejected joint command: {exc}")
+
+    def _arm_ee_position_callback(self, message: Float64MultiArray) -> None:
+        """Plan a reduced Cartesian command from a consistent five-value array.
+
+        Contract: ``[x_m, y_m, z_m, pitch_rad, roll_rad]``.
+        Position is relative to ``flight_base`` in FLU coordinates.  The
+        end-effector point is a fixed TCP on the local +Z axis of
+        ``arm_link6``.  The gripper remains a separate logical
+        ``/joint_command`` interface.
+        """
+
+        try:
+            if len(message.data) != 5:
+                raise ValueError(
+                    f"{TOPICS.arm_command_ee_position} requires "
+                    "[x, y, z, pitch, roll]"
+                )
+            values = [float(value) for value in message.data]
+            if not all(math.isfinite(value) for value in values):
+                raise ValueError("End-effector command values must be finite")
+            x, y, z, pitch, roll = values
+            target_pose = EndEffectorPose(x=x, y=y, z=z, pitch=pitch, roll=roll)
+            plan = self.arm_motion.plan(target_pose)
+            self.node.get_logger().info(
+                "Accepted Cartesian EE command: position=(%.4f, %.4f, %.4f) m, "
+                "pitch=%.4f rad, roll=%.4f rad, joints=%s, duration=%.3f s"
+                % (
+                    x,
+                    y,
+                    z,
+                    pitch,
+                    roll,
+                    ",".join(
+                        f"{value:.4f}" for value in plan.target_joint_positions
+                    ),
+                    plan.duration_s,
+                )
+            )
+        except Exception as exc:
+            self.node.get_logger().error(
+                f"Rejected {TOPICS.arm_command_ee_position} command: {exc}"
+            )
+
+    @staticmethod
+    def _yaw_from_quaternion(orientation) -> float:
+        values = tuple(
+            float(value)
+            for value in (
+                orientation.x,
+                orientation.y,
+                orientation.z,
+                orientation.w,
+            )
+        )
+        if not all(math.isfinite(value) for value in values):
+            raise ValueError(f"{TOPICS.drone_command_pose} orientation must be finite")
+        x, y, z, w = values
+        norm = math.sqrt(x * x + y * y + z * z + w * w)
+        if not math.isfinite(norm):
+            raise ValueError(
+                f"{TOPICS.drone_command_pose} orientation norm must be finite"
+            )
+        if norm < 1.0e-8:
+            raise ValueError(
+                f"{TOPICS.drone_command_pose} orientation quaternion is zero"
+            )
+        x, y, z, w = x / norm, y / norm, z / norm, w / norm
+        yaw = math.atan2(
+            2.0 * (w * z + x * y),
+            1.0 - 2.0 * (y * y + z * z),
+        )
+        if not math.isfinite(yaw):
+            raise ValueError(f"{TOPICS.drone_command_pose} yaw must be finite")
+        return yaw
+
+    def _flight_command_callback(self, message: PoseStamped) -> None:
+        """Update the controller target after an explicit takeoff only."""
+
+        try:
+            if not self.task_interface.is_takeoff_enabled():
+                raise RuntimeError(
+                    f"send {{\"action\":\"takeoff\"}} on "
+                    f"{TOPICS.task_command} before {TOPICS.drone_command_pose}"
+                )
+            if message.header.frame_id not in ("", FRAMES.map):
+                raise ValueError(
+                    f"{TOPICS.drone_command_pose} frame_id must be '{FRAMES.map}'"
+                )
+            position = tuple(
+                float(value)
+                for value in (
+                    message.pose.position.x,
+                    message.pose.position.y,
+                    message.pose.position.z,
+                )
+            )
+            if not all(math.isfinite(value) for value in position):
+                raise ValueError(f"{TOPICS.drone_command_pose} position must be finite")
+            yaw = self._yaw_from_quaternion(message.pose.orientation)
+            self.flight.set_target(position, yaw=yaw)
+            self.node.get_logger().info(
+                "Flight target accepted: position=(%.3f, %.3f, %.3f), yaw=%.3f"
+                % (*position, yaw)
+            )
+        except Exception as exc:
+            self.node.get_logger().error(f"Rejected flight command: {exc}")
+
+    def _task_command_callback(self, message: String) -> None:
+        """Queue a validated task command without touching simulation state."""
+
+        try:
+            self.task_interface.enqueue(message.data)
+        except Exception as exc:
+            self.node.get_logger().error(f"Rejected {TOPICS.task_command}: {exc}")
+
+    def process_task_commands(self) -> int:
+        """Apply queued task commands from the simulator/physics thread.
+
+        ROS callbacks only enqueue data.  The runtime calls this method once
+        per physics step immediately after ``rclpy.spin_once``.
+        """
+
+        processed, failures = self.task_interface.process_pending()
+        for failure in failures:
+            self.node.get_logger().error(
+                f"Failed to execute {TOPICS.task_command} command "
+                f"{failure.command!r}: {failure.error}"
+            )
+        return processed
+
+    def _publish_task_state(self) -> None:
+        message = String()
+        message.data = json.dumps(
+            self.task_interface.state_payload(),
+            allow_nan=False,
+            separators=(",", ":"),
+            sort_keys=True,
+        )
+        self.task_state_publisher.publish(message)
+
+    def process_commands(self) -> None:
+        rclpy.spin_once(self.node, timeout_sec=0.0)
+
+    def update_arm_trajectory(self, dt: float) -> None:
+        """Advance a pending EE command before the low-level arm update."""
+
+        try:
+            self.arm_motion.update(dt)
+        except Exception as exc:
+            self.node.get_logger().error(f"Cancelled Cartesian EE trajectory: {exc}")
+
+    def publish_states(self, sim_time_ns: int, dt: float) -> None:
+        sim_time_ns = int(sim_time_ns)
+        if sim_time_ns < self.last_sim_time_ns:
+            raise ValueError(
+                f"Simulation time moved backwards: {sim_time_ns} < {self.last_sim_time_ns}"
+            )
+        self.last_sim_time_ns = sim_time_ns
+        elapsed = max(float(dt), 0.0)
+        stamp = self._stamp(sim_time_ns)
+        # /clock is a tiny CPU-only message.  Publishing it every physics step
+        # keeps simulation-time consumers ahead of state and camera samples;
+        # it does not read any GPU tensor.
+        clock = Clock()
+        clock.clock = stamp
+        self.clock_publisher.publish(clock)
+
+        self.publish_accumulator += elapsed
+        if self.publish_accumulator < self.publish_period:
+            if self.depth_camera_publisher is not None:
+                self.depth_camera_publisher.update(sim_time_ns, elapsed)
+            return
+        self.publish_accumulator %= self.publish_period
+        position, quaternion, _linear_velocity, _angular_velocity = self.flight.state()
+        pose_message = PoseStamped()
+        pose_message.header.stamp = stamp
+        pose_message.header.frame_id = FRAMES.map
+        (
+            pose_message.pose.position.x,
+            pose_message.pose.position.y,
+            pose_message.pose.position.z,
+        ) = (float(value) for value in position[0].tolist())
+        (
+            pose_message.pose.orientation.x,
+            pose_message.pose.orientation.y,
+            pose_message.pose.orientation.z,
+            pose_message.pose.orientation.w,
+        ) = (float(value) for value in quaternion[0].tolist())
+        self.drone_pose_publisher.publish(pose_message)
+        arm_names, arm_positions, arm_velocities, arm_efforts = self.arm.joint_state()
+        gripper_names, gripper_positions, gripper_velocities, gripper_efforts = (
+            self.gripper.joint_state()
+        )
+        message = JointState()
+        message.header.stamp = stamp
+        message.name = arm_names + gripper_names
+        message.position = arm_positions + gripper_positions
+        message.velocity = arm_velocities + gripper_velocities
+        message.effort = arm_efforts + gripper_efforts
+        self.joint_state_publisher.publish(message)
+
+        # Feedback is always the independent PhysX TCP measurement.  The
+        # motion layer separately cross-checks it against model FK.
+        feedback = self.arm_motion.sample_feedback(arm_positions)
+        if feedback.diagnostic_message is not None:
+            logger = self.node.get_logger()
+            if feedback.diagnostic_is_warning:
+                logger.warning(feedback.diagnostic_message)
+            else:
+                logger.info(feedback.diagnostic_message)
+        ee_message = Float64MultiArray()
+        ee_message.data = feedback.pose.as_message_data()
+        self.arm_ee_position_publisher.publish(ee_message)
+        self._publish_task_state()
+        # Publish the camera after /clock so simulation-time consumers have
+        # already observed this physical step.
+        if self.depth_camera_publisher is not None:
+            self.depth_camera_publisher.update(sim_time_ns, elapsed)
+
+    def shutdown(self) -> None:
+        self.node.get_logger().info(
+            "FK/asset maximum observed error: position="
+            f"{self.arm_motion.max_fk_body_position_error_m:.6f} m, "
+            f"pitch={self.arm_motion.max_fk_body_pitch_error_rad:.6f} rad"
+        )
+        self.node.destroy_node()
+        if self._owns_rclpy_context and rclpy.ok():
+            rclpy.shutdown()
+
+
+__all__ = ["RflyarmRos2Bridge"]
