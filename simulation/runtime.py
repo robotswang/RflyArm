@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import math
+import os
+
 import torch
 
 import isaaclab.sim as sim_utils
@@ -37,6 +40,7 @@ from simulation.world.stage_setup import compose_scene_layout
 from simulation.world.camera_mount import update_depth_camera_pose
 from simulation.visualization.markers import (
     add_arm_ee_marker,
+    add_depth_camera_body_marker,
     add_ceiling_angle_markers,
     add_ceiling_bulb_grasp_ring,
     sample_ceiling_visualization_state,
@@ -44,6 +48,55 @@ from simulation.visualization.markers import (
     update_ceiling_angle_markers,
     update_ceiling_bulb_grasp_ring,
 )
+
+
+FIXED_PLATFORM_ENV = "RFLYARM_REMOVE_BULB_FIXED_PLATFORM"
+FIXED_PLATFORM_POSE_XYZW = (0.06, -0.2, 7.751665, 0.0, 0.0, 0.0, 1.0)
+IL_PLATFORM_DX_ENV = "RFLYARM_IL_PLATFORM_DX_M"
+IL_PLATFORM_DY_ENV = "RFLYARM_IL_PLATFORM_DY_M"
+IL_PLATFORM_DX_RANGE_M = (-0.005, 0.005)
+IL_PLATFORM_DY_RANGE_M = (-0.010, 0.0)
+
+
+def _fixed_platform_pose_from_environment(environment=None) -> tuple[float, ...]:
+    """Return the fixed platform pose with an optional IL-only XY offset.
+
+    The two offset variables form one atomic configuration: either neither is
+    present (the legacy fixed pose is returned unchanged), or both must contain
+    finite metre values inside the collection workspace.
+    """
+
+    environment = os.environ if environment is None else environment
+    dx_text = environment.get(IL_PLATFORM_DX_ENV)
+    dy_text = environment.get(IL_PLATFORM_DY_ENV)
+    if dx_text is None and dy_text is None:
+        return FIXED_PLATFORM_POSE_XYZW
+    if dx_text is None or dy_text is None:
+        raise RuntimeError(
+            f"{IL_PLATFORM_DX_ENV} and {IL_PLATFORM_DY_ENV} must be set together"
+        )
+
+    parsed = []
+    for name, text, bounds in (
+        (IL_PLATFORM_DX_ENV, dx_text, IL_PLATFORM_DX_RANGE_M),
+        (IL_PLATFORM_DY_ENV, dy_text, IL_PLATFORM_DY_RANGE_M),
+    ):
+        try:
+            value = float(text)
+        except (TypeError, ValueError) as error:
+            raise RuntimeError(f"{name} must be a finite number in metres") from error
+        if not math.isfinite(value):
+            raise RuntimeError(f"{name} must be a finite number in metres")
+        lower, upper = bounds
+        if value < lower or value > upper:
+            raise RuntimeError(
+                f"{name} must be in [{lower:.3f}, {upper:.3f}] m, got {value!r}"
+            )
+        parsed.append(value)
+
+    dx, dy = parsed
+    x, y, z, qx, qy, qz, qw = FIXED_PLATFORM_POSE_XYZW
+    return (x + dx, y + dy, z, qx, qy, qz, qw)
 
 
 def run_simulator(
@@ -122,24 +175,44 @@ def run_simulator(
         dtype=torch.float32,
     )
 
-    depth_camera = scene["depth_camera"]
-    camera_offset_position = torch.tensor(
-        depth_camera.cfg.offset.pos,
+    hand_camera = scene["hand_camera"]
+    head_camera = scene["head_camera"]
+    hand_camera_offset_position = torch.tensor(
+        hand_camera.cfg.offset.pos,
         device=robot.device,
         dtype=torch.float32,
     ).reshape(1, 3)
-    camera_offset_quaternion = torch.tensor(
-        depth_camera.cfg.offset.rot,
+    hand_camera_offset_quaternion = torch.tensor(
+        hand_camera.cfg.offset.rot,
+        device=robot.device,
+        dtype=torch.float32,
+    ).reshape(1, 4)
+    head_camera_offset_position = torch.tensor(
+        head_camera.cfg.offset.pos,
+        device=robot.device,
+        dtype=torch.float32,
+    ).reshape(1, 3)
+    head_camera_offset_quaternion = torch.tensor(
+        head_camera.cfg.offset.rot,
         device=robot.device,
         dtype=torch.float32,
     ).reshape(1, 4)
     update_depth_camera_pose(
         robot,
-        depth_camera,
-        flight.body_id,
-        camera_offset_position,
-        camera_offset_quaternion,
+        hand_camera,
+        flight_arm.end_effector_body_id,
+        hand_camera_offset_position,
+        hand_camera_offset_quaternion,
     )
+    update_depth_camera_pose(
+        robot,
+        head_camera,
+        flight.body_id,
+        head_camera_offset_position,
+        head_camera_offset_quaternion,
+    )
+    add_depth_camera_body_marker(sim.stage, "/World/hand_camera")
+    add_depth_camera_body_marker(sim.stage, "/World/head_camera")
 
     print(f"[Rflyarm] bodies ({robot.num_bodies}): {robot.body_names}")
     print(f"[Rflyarm] joints ({robot.num_joints}): {robot.joint_names}")
@@ -161,8 +234,10 @@ def run_simulator(
         "vehicle fixed at its initial pose and rotors idle"
     )
     print(
-        "[Rflyarm] gripper: command 0.0 closes and 1.0 opens; "
-        "the public command drives "
+        "[Rflyarm] gripper: /joint_command and /joint_states expose the "
+        "master-joint position normalized to [-1, +1] "
+        "(-1 closes, +1 opens; intermediate values are valid); internally "
+        "the command is mapped to [-pi/6, +pi/6] rad and drives "
         f"{gripper.master_joint_name}; PhysX mimics couple followers "
         f"{gripper.joint_names[1:]}"
     )
@@ -203,7 +278,18 @@ def run_simulator(
         gripper_controller=gripper,
         arm_controller=flight_arm,
         flight_controller=flight,
-        depth_camera=depth_camera,
+        camera_streams=(
+            {
+                "camera": hand_camera,
+                "topic_prefix": "/hand_camera",
+                "frame_id": "hand_camera_optical_frame",
+            },
+            {
+                "camera": head_camera,
+                "topic_prefix": "/head_camera",
+                "frame_id": "head_camera_optical_frame",
+            },
+        ),
         request_takeoff=request_takeoff,
         takeoff_enabled=lambda: takeoff_active,
         ceiling_bulb=ceiling_bulb,
@@ -230,6 +316,9 @@ def run_simulator(
                 target=joint_hold_target, joint_ids=locked_joint_ids
             )
             flight_arm.update(sim_dt)
+            # Ramp the gripper drive target toward its commanded goal instead
+            # of letting a ROS command jump it in a single step.
+            gripper.update(sim_dt)
 
             if takeoff_active:
                 dynamics.apply_wrench(flight.compute())
@@ -241,14 +330,30 @@ def run_simulator(
             render_due = (step + 1) % RENDER_INTERVAL == 0
             sim.step(render=False)
             scene.update(sim_dt)
-            update_depth_camera_pose(
-                robot,
-                depth_camera,
-                flight.body_id,
-                camera_offset_position,
-                camera_offset_quaternion,
-            )
             if render_due:
+                # Both cameras sample only on a render tick, and their
+                # ``update_period`` matches the render cadence
+                # (PHYSICS_DT * RENDER_INTERVAL).  Syncing their poses every
+                # physics step would therefore write four poses that are
+                # overwritten before anything reads them.  Keep these calls
+                # ahead of ``sim.render()`` so the frame is still taken from
+                # the current physical pose.  If the camera period and the
+                # render interval ever stop matching, this must move back to
+                # every step.
+                update_depth_camera_pose(
+                    robot,
+                    hand_camera,
+                    flight_arm.end_effector_body_id,
+                    hand_camera_offset_position,
+                    hand_camera_offset_quaternion,
+                )
+                update_depth_camera_pose(
+                    robot,
+                    head_camera,
+                    flight.body_id,
+                    head_camera_offset_position,
+                    head_camera_offset_quaternion,
+                )
                 ceiling_visual_state = sample_ceiling_visualization_state(scene)
                 ceiling_bulb.observe(ceiling_visual_state.wrapped_angle_rad)
                 update_ceiling_bulb_grasp_ring(
@@ -302,8 +407,8 @@ def main(simulation_app) -> None:
     # USD articulation on a standalone scene reset.  Apply the complete joint
     # state here, before any controller is constructed or the main simulation
     # loop starts.  In particular this makes the gripper's physical state
-    # (+0.5, -0.5, -0.5, -0.5, +0.5, +0.5) correspond to the open logical
-    # state gripper=1.0 from the very first observation.
+    # (+pi/6, -pi/6, -pi/6, -pi/6, +pi/6, +pi/6) correspond to the normalized
+    # open endpoint gripper=+1 from the very first observation.
     initial_joint_positions = getattr(
         robot.data.default_joint_pos,
         "torch",
@@ -323,16 +428,21 @@ def main(simulation_app) -> None:
     robot.set_joint_position_target_index(target=initial_joint_positions)
     robot.set_joint_velocity_target_index(target=initial_joint_velocities)
     scene.update(0.0)
-    authored_body_pose = torch.tensor(
-        authored_platform_body_pose(sim.stage),
+    fixed_platform = os.environ.get(FIXED_PLATFORM_ENV) == "1"
+    initial_body_pose_values = (
+        _fixed_platform_pose_from_environment()
+        if fixed_platform
+        else authored_platform_body_pose(sim.stage)
+    )
+    initial_body_pose = torch.tensor(
+        initial_body_pose_values,
         device=robot.device,
         dtype=torch.float32,
     ).reshape(1, 7).repeat(robot.num_instances, 1)
-    # Reset can immediately resolve the vehicle's floor contact in Fabric,
-    # while USD keeps the authored pose used to validate a newly created
-    # world joint.  Restore that pose once, before the external lock exists,
-    # so the live body and both joint frames start from the same transform.
-    robot.write_root_pose_to_sim_index(root_pose=authored_body_pose)
+    # Reset can immediately resolve the vehicle's floor contact in Fabric.
+    # Before the external lock exists, restore either the authored pose or the
+    # explicitly requested fixed ceiling pose and clear all root motion.
+    robot.write_root_pose_to_sim_index(root_pose=initial_body_pose)
     robot.write_root_velocity_to_sim_index(
         root_velocity=torch.zeros(
             (robot.num_instances, 6),
@@ -341,6 +451,12 @@ def main(simulation_app) -> None:
         )
     )
     scene.update(0.0)
+    if fixed_platform:
+        print(
+            "[Rflyarm] fixed initial platform pose applied: "
+            f"position={initial_body_pose_values[:3]}, "
+            f"orientation_xyzw={initial_body_pose_values[3:]}"
+        )
     platform_lock_joint = define_platform_lock_joint(sim.stage)
     ceiling_bulb = CeilingBulbMechanism(
         joint=ceiling_bulb_joint,

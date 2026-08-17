@@ -33,8 +33,8 @@ GROUND_COLLISION_PRIM_PATH = "/World/layout/SimpleRoom/GroundPlane/CollisionPlan
 # enough for the contact impulse to excite every arm joint.  Restore the proven
 # values on the runtime composition layer rather than editing the collected USD
 # asset in place.
-RFLYARM_SOLVER_POSITION_ITERATIONS = 128
-RFLYARM_SOLVER_VELOCITY_ITERATIONS = 32
+RFLYARM_SOLVER_POSITION_ITERATIONS = 8
+RFLYARM_SOLVER_VELOCITY_ITERATIONS = 0
 RFLYARM_MAX_JOINT_VELOCITY_RAD_S = 5.0
 RFLYARM_JOINT_ARMATURE = {
     "arm_joint1": 5.0,
@@ -134,10 +134,11 @@ def compose_scene_layout(stage) -> None:
 
     if not WORLD_STAGE_USD.is_file():
         raise FileNotFoundError(f"Collected stage not found: {WORLD_STAGE_USD}")
-    if stage.GetPrimAtPath("/World/depth_camera").IsValid():
-        raise RuntimeError(
-            "Runtime stage already contains /World/depth_camera before CameraCfg setup"
-        )
+    for camera_path in ("/World/hand_camera", "/World/head_camera"):
+        if stage.GetPrimAtPath(camera_path).IsValid():
+            raise RuntimeError(
+                f"Runtime stage already contains {camera_path} before CameraCfg setup"
+            )
 
     UsdGeom.Xform.Define(stage, "/World")
     layout = UsdGeom.Xform.Define(stage, "/World/layout").GetPrim()

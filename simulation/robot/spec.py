@@ -55,8 +55,6 @@ ARM_DRIVE_STIFFNESS = 4000.0
 ARM_DRIVE_DAMPING = 100.0
 
 PUBLIC_GRIPPER_NAME = "gripper"
-GRIPPER_CLOSED_COMMAND = 0.0
-GRIPPER_OPEN_COMMAND = 1.0
 GRIPPER_JOINT_NAMES = (
     "gripper_joint_r1",
     "gripper_joint_r2",
@@ -66,10 +64,94 @@ GRIPPER_JOINT_NAMES = (
     "gripper_joint_l3",
 )
 GRIPPER_POSITION_SIGNS = (1.0, -1.0, -1.0, -1.0, 1.0, 1.0)
-GRIPPER_MIN_COMMAND = 0.0
-GRIPPER_MAX_COMMAND = 1.0
-GRIPPER_ANGLE_OFFSET_RAD = -0.5
-GRIPPER_ANGLE_SCALE_RAD = 1.0
+# The simulator keeps the master joint in physical radians.  The public ROS
+# position field for ``gripper`` is normalized to [-1, 1]: -1 is closed, +1
+# is open, and every intermediate value is commandable.  Keeping the physical
+# limits here makes the conversion explicit instead of hiding the calibration
+# in each ROS caller.
+GRIPPER_MIN_ANGLE_RAD = -math.pi / 6.0
+GRIPPER_MAX_ANGLE_RAD = math.pi / 6.0
+GRIPPER_NORMALIZED_MIN = -1.0
+GRIPPER_NORMALIZED_MAX = 1.0
+# Measured endpoint feedback can sit slightly outside the limits for two
+# reasons: PhysX stores joint state in float32, and its joint limits are solved
+# as constraints, so braking from the joint velocity bound overshoots for a
+# single step before settling.  The overshoot was measured at 1.96e-05 rad peak
+# (0.0011 deg, one step per endpoint arrival) and 1.46e-08 rad settled, and is
+# identical on CPU and GPU physics.  This tolerance keeps roughly 2.5x margin
+# over that peak while staying orders of magnitude below any real fault such as
+# a wrong joint index or a degree/radian mix-up.  It is intentionally used only
+# when converting measured feedback, never commands.
+GRIPPER_FEEDBACK_TOLERANCE_RAD = 5.0e-5
+# Rate limit for the gripper's PhysX drive target.  A raw ROS command used to
+# be written straight to the drive, so the target jumped the whole 1.047 rad
+# span in one physics step: the jaws reached 28-52 rad/s, the contact rang by
+# ~0.48 rad (46% of full travel), and the reaction impulse tilted the fixed
+# platform past its 1e-5 quaternion tolerance.  At 5 rad/s a full open-to-close
+# stroke takes ~0.21 s, which spans ~10 frames of the 50 Hz dataset and so also
+# gives an imitation policy visible "closing in progress" frames to learn from.
+GRIPPER_TARGET_SLEW_RAD_S = 5.0
+
+
+def gripper_normalized_to_angle_rad(value: float) -> float:
+    """Convert a public normalized gripper position to physical radians.
+
+    Commands outside the normalized range are rejected rather than silently
+    clipped, so an upstream controller cannot hide a scaling error.
+    """
+
+    if isinstance(value, bool):
+        raise ValueError("Normalized gripper position must be numeric")
+    normalized = float(value)
+    if not math.isfinite(normalized):
+        raise ValueError("Normalized gripper position must be finite")
+    if not GRIPPER_NORMALIZED_MIN <= normalized <= GRIPPER_NORMALIZED_MAX:
+        raise ValueError(
+            "Normalized gripper position must be in "
+            f"[{GRIPPER_NORMALIZED_MIN:.1f}, {GRIPPER_NORMALIZED_MAX:.1f}], "
+            f"got {normalized:.6f}"
+        )
+    span = GRIPPER_MAX_ANGLE_RAD - GRIPPER_MIN_ANGLE_RAD
+    return GRIPPER_MIN_ANGLE_RAD + (
+        (normalized - GRIPPER_NORMALIZED_MIN)
+        / (GRIPPER_NORMALIZED_MAX - GRIPPER_NORMALIZED_MIN)
+        * span
+    )
+
+
+def gripper_angle_rad_to_normalized(angle_rad: float) -> float:
+    """Convert a measured physical gripper angle to [-1, 1].
+
+    A tiny tolerance is allowed for float32 endpoint drift in simulator
+    feedback; values inside that tolerance are clamped to the physical
+    endpoint.  Command validation remains strict in
+    :func:`gripper_normalized_to_angle_rad`.
+    """
+
+    if isinstance(angle_rad, bool):
+        raise ValueError("Gripper angle must be numeric")
+    angle = float(angle_rad)
+    if not math.isfinite(angle):
+        raise ValueError("Gripper angle must be finite")
+    tolerance = GRIPPER_FEEDBACK_TOLERANCE_RAD
+    if (
+        angle < GRIPPER_MIN_ANGLE_RAD - tolerance
+        or angle > GRIPPER_MAX_ANGLE_RAD + tolerance
+    ):
+        raise ValueError(
+            "Gripper angle must be in "
+            f"[{GRIPPER_MIN_ANGLE_RAD:.6f}, {GRIPPER_MAX_ANGLE_RAD:.6f}] rad, "
+            f"got {angle:.6f}"
+        )
+    angle = min(max(angle, GRIPPER_MIN_ANGLE_RAD), GRIPPER_MAX_ANGLE_RAD)
+    span = GRIPPER_MAX_ANGLE_RAD - GRIPPER_MIN_ANGLE_RAD
+    normalized = GRIPPER_NORMALIZED_MIN + (
+        (angle - GRIPPER_MIN_ANGLE_RAD) / span
+        * (GRIPPER_NORMALIZED_MAX - GRIPPER_NORMALIZED_MIN)
+    )
+    # Bound tiny floating-point endpoint drift while preserving the strict
+    # validation above.
+    return min(GRIPPER_NORMALIZED_MAX, max(GRIPPER_NORMALIZED_MIN, normalized))
 
 
 __all__ = [
@@ -80,13 +162,12 @@ __all__ = [
     "ARM_FOLLOWER_JOINT_NAMES",
     "ARM_TCP_OFFSET_Z_M",
     "DEFAULT_ACTIVE_JOINT_LIMITS_RAD",
-    "GRIPPER_ANGLE_OFFSET_RAD",
-    "GRIPPER_ANGLE_SCALE_RAD",
-    "GRIPPER_CLOSED_COMMAND",
     "GRIPPER_JOINT_NAMES",
-    "GRIPPER_MAX_COMMAND",
-    "GRIPPER_MIN_COMMAND",
-    "GRIPPER_OPEN_COMMAND",
+    "GRIPPER_MAX_ANGLE_RAD",
+    "GRIPPER_MIN_ANGLE_RAD",
+    "GRIPPER_FEEDBACK_TOLERANCE_RAD",
+    "GRIPPER_NORMALIZED_MAX",
+    "GRIPPER_NORMALIZED_MIN",
     "GRIPPER_POSITION_SIGNS",
     "MAX_ROTOR_RAD_S",
     "MAX_THRUST_N",
@@ -96,4 +177,6 @@ __all__ = [
     "ROTOR_NAMES",
     "SERIAL_JOINT_NAMES",
     "THRUST_CONSTANT_RPS",
+    "gripper_angle_rad_to_normalized",
+    "gripper_normalized_to_angle_rad",
 ]

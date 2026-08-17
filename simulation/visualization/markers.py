@@ -73,8 +73,11 @@ def add_ceiling_angle_markers(stage):
 
 
 ARM_EE_MARKER_PATH = "/World/arm_ee_actual_point"
-ARM_EE_MARKER_RADIUS_M = 0.008
+ARM_EE_MARKER_RADIUS_M = 0.015
 ARM_EE_MARKER_COLOR = (1.0, 0.1, 0.1)
+
+DEPTH_CAMERA_BODY_MARKER_SCALE_M = (0.045, 0.030, 0.022)
+DEPTH_CAMERA_BODY_MARKER_COLOR = (0.12, 0.12, 0.12)
 
 
 def add_arm_ee_marker(stage):
@@ -89,6 +92,35 @@ def add_arm_ee_marker(stage):
     imageable.MakeVisible()
     return {
         "translate": UsdGeom.Xformable(sphere.GetPrim()).AddTranslateOp(),
+        "imageable": imageable,
+    }
+
+
+def add_depth_camera_body_marker(stage, camera_prim_path: str):
+    """Create a small visual proxy under a camera prim."""
+
+    marker_path = f"{camera_prim_path.rstrip('/')}/body_proxy"
+    if stage.GetPrimAtPath(marker_path).IsValid():
+        stage.RemovePrim(marker_path)
+    cube = UsdGeom.Cube.Define(stage, marker_path)
+    cube.GetSizeAttr().Set(1.0)
+    prim = cube.GetPrim()
+    imageable = UsdGeom.Imageable(prim)
+    imageable.GetPurposeAttr().Set(UsdGeom.Tokens.default_)
+    imageable.MakeVisible()
+    xform = UsdGeom.Xformable(prim)
+    translate = xform.AddTranslateOp()
+    orient = xform.AddOrientOp()
+    scale = xform.AddScaleOp()
+    translate.Set(Gf.Vec3d(0.0, 0.0, 0.0))
+    orient.Set(Gf.Quatf(1.0, Gf.Vec3f(0.0, 0.0, 0.0)))
+    scale.Set(Gf.Vec3f(*DEPTH_CAMERA_BODY_MARKER_SCALE_M))
+    cube.GetDisplayColorAttr().Set([Gf.Vec3f(*DEPTH_CAMERA_BODY_MARKER_COLOR)])
+    cube.GetDisplayOpacityAttr().Set(Vt.FloatArray([1.0]))
+    return {
+        "translate": translate,
+        "orient": orient,
+        "scale": scale,
         "imageable": imageable,
     }
 

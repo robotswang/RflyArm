@@ -7,12 +7,11 @@ import math
 import torch
 
 from simulation.robot.spec import (
-    GRIPPER_ANGLE_OFFSET_RAD,
-    GRIPPER_ANGLE_SCALE_RAD,
     GRIPPER_JOINT_NAMES,
-    GRIPPER_MAX_COMMAND,
-    GRIPPER_MIN_COMMAND,
+    GRIPPER_MAX_ANGLE_RAD,
+    GRIPPER_MIN_ANGLE_RAD,
     GRIPPER_POSITION_SIGNS,
+    GRIPPER_TARGET_SLEW_RAD_S,
     PUBLIC_GRIPPER_NAME,
 )
 
@@ -39,41 +38,41 @@ class FlightGripperController:
             GRIPPER_POSITION_SIGNS, device=self.device, dtype=torch.float32
         ).unsqueeze(0)
         # The scene config has already authored the gripper's initial joint
-        # coordinates (r1=+0.5 rad and the five signed mimic coordinates).
+        # coordinates (r1=+pi/6 rad and the five signed mimic coordinates).
         # Take that measured state as the controller's initial target instead
         # of injecting a command when the first simulation iteration runs.
-        # This keeps the first published logical state at the scene-defined
-        # open value (gripper=1.0) without a first-frame target jump.
-        self.target = self.normalized_positions().clone()
-        self.command = self.angle_to_command(self.target[:, 0]).to(
-            device=self.device, dtype=torch.float32
-        )
+        # This keeps the first published physical state at the scene-defined
+        # open angle without a first-frame target jump.
+        self.target = self.master_direction_positions().clone()
+        self.command = self.target[:, 0].clone()
+        # A ROS command sets ``goal``; ``target`` ramps toward it at a bounded
+        # rate in :meth:`update`.  Without this the drive target jumps the full
+        # 1.047 rad span in one physics step (~28-52 rad/s), which slams the
+        # jaws into the payload: the contact rings by ~0.48 rad and the
+        # reaction impulse perturbs the fixed platform.
+        self.goal = float(self.target[0, 0].item())
+        self.slew_rate_rad_s = GRIPPER_TARGET_SLEW_RAD_S
 
     @staticmethod
-    def _validated_command(command: float) -> float:
-        value = float(command)
+    def _validated_angle(angle_rad: float) -> float:
+        value = float(angle_rad)
         if not math.isfinite(value):
-            raise ValueError("Gripper command must be finite")
-        return max(GRIPPER_MIN_COMMAND, min(GRIPPER_MAX_COMMAND, value))
-
-    @classmethod
-    def command_to_angle(cls, command: float) -> float:
-        """Clamp a finite logical command and convert it to the angular target."""
-
-        command = cls._validated_command(command)
-        return GRIPPER_ANGLE_OFFSET_RAD + GRIPPER_ANGLE_SCALE_RAD * command
-
-    @staticmethod
-    def angle_to_command(angle):
-        return torch.clamp(
-            (torch.as_tensor(angle) - GRIPPER_ANGLE_OFFSET_RAD) / GRIPPER_ANGLE_SCALE_RAD,
-            GRIPPER_MIN_COMMAND,
-            GRIPPER_MAX_COMMAND,
-        )
+            raise ValueError("Gripper angle must be finite")
+        if not GRIPPER_MIN_ANGLE_RAD <= value <= GRIPPER_MAX_ANGLE_RAD:
+            raise ValueError(
+                "Gripper angle must be in "
+                f"[{GRIPPER_MIN_ANGLE_RAD:.6f}, {GRIPPER_MAX_ANGLE_RAD:.6f}] rad, "
+                f"got {value:.6f}"
+            )
+        return value
 
     def _to_torch(self, array) -> torch.Tensor:
         value = getattr(array, "torch", array)
-        return value.to(self.device) if torch.is_tensor(value) else torch.as_tensor(value, device=self.device)
+        return (
+            value.to(self.device)
+            if torch.is_tensor(value)
+            else torch.as_tensor(value, device=self.device)
+        )
 
     def _positions(self) -> torch.Tensor:
         return self._to_torch(self.robot.data.joint_pos)[:, self.joint_ids]
@@ -83,49 +82,83 @@ class FlightGripperController:
 
         return self._positions()
 
-    def normalized_positions(self) -> torch.Tensor:
-        """Return physical positions expressed in the master-joint direction."""
+    def master_direction_positions(self) -> torch.Tensor:
+        """Return follower positions expressed in the master-joint direction."""
 
         return self._positions() * self.position_signs
 
-    def set_command(self, command: float) -> float:
-        """Accept a normalized command and stage the master target immediately."""
+    def set_angle(self, angle_rad: float) -> float:
+        """Accept a physical master-joint angle in radians.
 
-        command = self._validated_command(command)
+        The value is recorded as the goal; :meth:`update` walks the drive
+        target toward it so the jaws close at a bounded speed.
+        """
+
+        angle_rad = self._validated_angle(angle_rad)
         self.command = torch.full(
-            (self.robot.num_instances,), command, device=self.device, dtype=torch.float32
+            (self.robot.num_instances,),
+            angle_rad,
+            device=self.device,
+            dtype=torch.float32,
         )
-        self.target[:] = self.command_to_angle(command)
+        self.goal = angle_rad
+        self._write_target()
+        return angle_rad
+
+    def _write_target(self) -> None:
         self.robot.set_joint_position_target_index(
             target=self.target[:, :1],
             joint_ids=self.master_joint_id,
         )
-        return command
+
+    def update(self, dt: float) -> None:
+        """Advance the drive target toward the goal at the slew limit."""
+
+        step = float(dt) * self.slew_rate_rad_s
+        if not math.isfinite(step) or step <= 0.0:
+            return
+        current = float(self.target[0, 0].item())
+        remaining = self.goal - current
+        if abs(remaining) <= step:
+            if remaining == 0.0:
+                return
+            self.target[:] = self.goal
+        else:
+            self.target[:] = current + math.copysign(step, remaining)
+        self._write_target()
 
     def set_named_targets(self, names, positions) -> None:
-        """Accept the original ``JointState(name=['gripper'])`` command form."""
+        """Accept internal physical-angle targets for the public gripper DOF.
+
+        The ROS bridge converts the normalized ``JointState.position`` value
+        before calling this controller.
+        """
 
         if len(names) != len(positions):
             raise ValueError("Joint command name and position arrays must have equal length")
         if len(set(names)) != len(names):
             raise ValueError(f"Duplicate gripper joint command: {PUBLIC_GRIPPER_NAME}")
-        command = None
+        angle_rad = None
         for name, position in zip(names, positions):
             if name != PUBLIC_GRIPPER_NAME:
                 raise ValueError(
                     f"Rflyarm supports only '{PUBLIC_GRIPPER_NAME}', got '{name}'"
                 )
-            command = self._validated_command(position)
-        if command is not None:
-            self.set_command(command)
+            angle_rad = self._validated_angle(position)
+        if angle_rad is not None:
+            self.set_angle(angle_rad)
 
     def position_errors(self) -> torch.Tensor:
-        """Return normalized measured-minus-commanded errors for all joints."""
+        """Return physical measured-minus-commanded errors for all joints."""
 
-        return self.normalized_positions() - self.target
+        return self.master_direction_positions() - self.target
 
     def joint_state(self):
-        """Return the old one-DOF public state, measured from the former master."""
+        """Return the one-DOF state as the internal physical master angle.
+
+        The ROS bridge converts only the published position to the normalized
+        public contract; controller consumers remain in radians.
+        """
 
         all_positions = self._to_torch(self.robot.data.joint_pos)
         all_velocities = self._to_torch(self.robot.data.joint_vel)
@@ -134,7 +167,7 @@ class FlightGripperController:
         except Exception:
             all_efforts = torch.zeros_like(all_positions)
         master_id = self.joint_ids[0].to(dtype=torch.long)
-        position = self.angle_to_command(all_positions[:, master_id])[0]
+        position = all_positions[:, master_id][0]
         return (
             [PUBLIC_GRIPPER_NAME],
             [float(position.item())],

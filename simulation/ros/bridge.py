@@ -20,6 +20,10 @@ from std_msgs.msg import Float64MultiArray, String
 
 from simulation.robot.arm_kinematics import EndEffectorPose
 from simulation.robot.arm_motion import ArmCartesianMotion
+from simulation.robot.spec import (
+    gripper_angle_rad_to_normalized,
+    gripper_normalized_to_angle_rad,
+)
 from simulation.ros.contract import (
     DEFAULT_PUBLISH_CONFIG,
     FRAMES,
@@ -34,6 +38,10 @@ from simulation.ros.task_interface import TaskInterface
 
 class RflyarmRos2Bridge:
     """Expose the current Rflyarm ROS 2 command and state contract.
+
+    Arm positions remain radians; the public ``gripper.position`` command and
+    feedback are normalized to [-1, 1], with conversion to physical radians
+    at this boundary.
 
     ``/task/command`` action ``takeoff`` is the sole transition out of the
     initial fixed state.  ``/drone/cmd_pose`` is accepted only after that
@@ -51,6 +59,7 @@ class RflyarmRos2Bridge:
         takeoff_enabled=None,
         publish_hz: float = DEFAULT_PUBLISH_CONFIG.state_hz,
         camera_publish_hz: float = DEFAULT_PUBLISH_CONFIG.camera_hz,
+        camera_streams=None,
         ceiling_bulb=None,
     ) -> None:
         self.gripper = gripper_controller
@@ -76,9 +85,25 @@ class RflyarmRos2Bridge:
         if self._owns_rclpy_context:
             rclpy.init(args=None)
         self.node = rclpy.create_node(ROS_NODE_NAME)
+        # Keep the two directions on separate profiles: outbound state is
+        # latest-value-wins, inbound commands must not be dropped.
         qos = QoSProfile(
             history=HistoryPolicy.KEEP_LAST,
             depth=DEFAULT_PUBLISH_CONFIG.state_queue_depth,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.VOLATILE,
+        )
+        command_qos = QoSProfile(
+            history=HistoryPolicy.KEEP_LAST,
+            depth=DEFAULT_PUBLISH_CONFIG.command_queue_depth,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.VOLATILE,
+        )
+        # ``/joint_states`` and ``/drone/pose`` are consumed by exact-timestamp
+        # synchronizers, so they must not overwrite an unacknowledged sample.
+        sync_state_qos = QoSProfile(
+            history=HistoryPolicy.KEEP_LAST,
+            depth=DEFAULT_PUBLISH_CONFIG.synchronized_state_queue_depth,
             reliability=ReliabilityPolicy.RELIABLE,
             durability=DurabilityPolicy.VOLATILE,
         )
@@ -89,13 +114,13 @@ class RflyarmRos2Bridge:
             durability=DurabilityPolicy.VOLATILE,
         )
         self.joint_state_publisher = self.node.create_publisher(
-            JointState, TOPICS.joint_states, qos
+            JointState, TOPICS.joint_states, sync_state_qos
         )
         self.arm_ee_position_publisher = self.node.create_publisher(
             Float64MultiArray, TOPICS.arm_ee_position, qos
         )
         self.drone_pose_publisher = self.node.create_publisher(
-            PoseStamped, TOPICS.drone_pose, qos
+            PoseStamped, TOPICS.drone_pose, sync_state_qos
         )
         self.task_state_publisher = self.node.create_publisher(
             String, TOPICS.task_state, qos
@@ -103,48 +128,70 @@ class RflyarmRos2Bridge:
         self.clock_publisher = self.node.create_publisher(
             Clock, TOPICS.clock, clock_qos
         )
-        self.depth_camera_publisher = (
-            DepthCameraRos2Publisher(
-                self.node,
-                depth_camera,
-                publish_hz=self.camera_publish_hz,
+        self.depth_camera_publishers = []
+        if camera_streams is not None:
+            for stream in camera_streams:
+                self.depth_camera_publishers.append(
+                    DepthCameraRos2Publisher(
+                        self.node,
+                        stream["camera"],
+                        publish_hz=self.camera_publish_hz,
+                        topic_prefix=stream["topic_prefix"],
+                        frame_id=stream["frame_id"],
+                    )
+                )
+        elif depth_camera is not None:
+            self.depth_camera_publishers.append(
+                DepthCameraRos2Publisher(
+                    self.node,
+                    depth_camera,
+                    publish_hz=self.camera_publish_hz,
+                )
             )
-            if depth_camera is not None
-            else None
+        self.depth_camera_publisher = (
+            self.depth_camera_publishers[0] if self.depth_camera_publishers else None
         )
         self.node.create_subscription(
             JointState,
             TOPICS.joint_command,
             self._joint_command_callback,
-            qos,
+            command_qos,
         )
         self.node.create_subscription(
             Float64MultiArray,
             TOPICS.arm_command_ee_position,
             self._arm_ee_position_callback,
-            qos,
+            command_qos,
         )
         self.node.create_subscription(
             PoseStamped,
             TOPICS.drone_command_pose,
             self._flight_command_callback,
-            qos,
+            command_qos,
         )
         self.node.create_subscription(
             String,
             TOPICS.task_command,
             self._task_command_callback,
-            qos,
+            command_qos,
         )
-        camera_topics = (
-            f", {TOPICS.color_image}, {TOPICS.depth_image}, camera_info"
-            if self.depth_camera_publisher is not None
-            else ""
-        )
+        camera_topics = ""
+        if self.depth_camera_publishers:
+            topic_names = []
+            for publisher in self.depth_camera_publishers:
+                topic_names.extend(
+                    [
+                        publisher.color_image_topic,
+                        publisher.depth_image_topic,
+                        publisher.color_camera_info_topic,
+                        publisher.depth_camera_info_topic,
+                    ]
+                )
+            camera_topics = ", " + ", ".join(topic_names)
         commandable = list(self.arm.joint_names) + [GRIPPER_COMMAND_NAME]
         self.node.get_logger().info(
             f"Rflyarm ROS ready: {TOPICS.joint_command} "
-            f"name={commandable}, "
+            f"name={commandable} (gripper.position normalized [-1, +1]), "
             f"{TOPICS.arm_command_ee_position}, {TOPICS.arm_ee_position}, "
             f"{TOPICS.drone_command_pose}, "
             f"{TOPICS.drone_pose}, {TOPICS.joint_states}, "
@@ -163,6 +210,8 @@ class RflyarmRos2Bridge:
         return stamp
 
     def _joint_command_callback(self, message: JointState) -> None:
+        """Accept arm-radian targets and a normalized gripper position."""
+
         try:
             if len(message.name) != len(message.position):
                 raise ValueError(
@@ -184,8 +233,11 @@ class RflyarmRos2Bridge:
                     arm_names.append(name)
                     arm_positions.append(numeric_position)
                 elif name == GRIPPER_COMMAND_NAME:
+                    # The public JointState command is normalized.  The
+                    # controller itself remains in physical radians.
+                    angle_rad = gripper_normalized_to_angle_rad(numeric_position)
                     gripper_names.append(name)
-                    gripper_positions.append(numeric_position)
+                    gripper_positions.append(angle_rad)
                 else:
                     raise ValueError(
                         f"Unknown joint '{name}'; expected one of "
@@ -210,8 +262,8 @@ class RflyarmRos2Bridge:
         Contract: ``[x_m, y_m, z_m, pitch_rad, roll_rad]``.
         Position is relative to ``flight_base`` in FLU coordinates.  The
         end-effector point is a fixed TCP on the local +Z axis of
-        ``arm_link6``.  The gripper remains a separate logical
-        ``/joint_command`` interface.
+        ``arm_link6``.  The gripper remains a separate normalized
+        ``/joint_command`` field; its internal master-joint target is radians.
         """
 
         try:
@@ -334,12 +386,16 @@ class RflyarmRos2Bridge:
         return processed
 
     def _publish_task_state(self) -> None:
+        # Keep ``state_payload`` insertion order (takeoff_enabled,
+        # platform_locked, bulb_state, progress_deg) rather than sorting the
+        # keys: the payload reads top-down from platform readiness to bulb
+        # progress, which alphabetical order would scramble.  Consumers decode
+        # by key, so field order is presentation only.
         message = String()
         message.data = json.dumps(
             self.task_interface.state_payload(),
             allow_nan=False,
             separators=(",", ":"),
-            sort_keys=True,
         )
         self.task_state_publisher.publish(message)
 
@@ -372,8 +428,8 @@ class RflyarmRos2Bridge:
 
         self.publish_accumulator += elapsed
         if self.publish_accumulator < self.publish_period:
-            if self.depth_camera_publisher is not None:
-                self.depth_camera_publisher.update(sim_time_ns, elapsed)
+            for camera_publisher in self.depth_camera_publishers:
+                camera_publisher.update(sim_time_ns, elapsed)
             return
         self.publish_accumulator %= self.publish_period
         position, quaternion, _linear_velocity, _angular_velocity = self.flight.state()
@@ -396,6 +452,12 @@ class RflyarmRos2Bridge:
         gripper_names, gripper_positions, gripper_velocities, gripper_efforts = (
             self.gripper.joint_state()
         )
+        # Keep the simulator/controller in radians, but expose the gripper
+        # position through the public normalized [-1, 1] ROS contract.
+        gripper_positions = [
+            gripper_angle_rad_to_normalized(position)
+            for position in gripper_positions
+        ]
         message = JointState()
         message.header.stamp = stamp
         message.name = arm_names + gripper_names
@@ -419,8 +481,8 @@ class RflyarmRos2Bridge:
         self._publish_task_state()
         # Publish the camera after /clock so simulation-time consumers have
         # already observed this physical step.
-        if self.depth_camera_publisher is not None:
-            self.depth_camera_publisher.update(sim_time_ns, elapsed)
+        for camera_publisher in self.depth_camera_publishers:
+            camera_publisher.update(sim_time_ns, elapsed)
 
     def shutdown(self) -> None:
         self.node.get_logger().info(

@@ -28,11 +28,15 @@ from std_msgs.msg import Float64MultiArray, String
 
 from simulation.robot.spec import (
     ACTIVE_JOINT_NAMES as ROBOT_ACTIVE_JOINT_NAMES,
-    GRIPPER_CLOSED_COMMAND,
-    GRIPPER_OPEN_COMMAND,
+    GRIPPER_MAX_ANGLE_RAD,
+    GRIPPER_MIN_ANGLE_RAD,
+    GRIPPER_NORMALIZED_MAX,
+    GRIPPER_NORMALIZED_MIN,
     PUBLIC_GRIPPER_NAME,
+    gripper_angle_rad_to_normalized,
+    gripper_normalized_to_angle_rad,
 )
-from simulation.ros.contract import FRAMES, TOPICS
+from simulation.ros.contract import DEFAULT_PUBLISH_CONFIG, FRAMES, TOPICS
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -41,10 +45,12 @@ STARTUP_TIMEOUT_S = 300.0
 COMMAND_TIMEOUT_S = 300.0
 ACTIVE_ARM_JOINT_NAMES = ROBOT_ACTIVE_JOINT_NAMES
 GRIPPER_NAME = PUBLIC_GRIPPER_NAME
-# Public logical convention from ``simulation.robot.gripper_controller``:
-# zero closes the jaws and one opens them.
+# The public ``gripper`` position in both command and state JointState
+# messages is normalized to [-1, 1].  This client converts feedback back to
+# physical radians immediately so settling and safety checks remain expressed
+# in meaningful physical units.  Velocities remain rad/s.
 # Match the proven fourteenth-commit task sequencing: reaching the requested
-# opening is not enough while the fingers are still moving.  Waiting for this
+# angle is not enough while the fingers are still moving.  Waiting for this
 # speed bound prevents the following arm command from turning a closing
 # transient into a contact oscillation.
 GRIPPER_SPEED_LIMIT_RAD_S = 0.05
@@ -85,15 +91,12 @@ def _vector(value: Any, length: int) -> tuple[float, ...] | None:
 
 @dataclass(frozen=True, slots=True)
 class TaskState:
-    """Decoded aggregate message published on ``/task/state``."""
+    """Decoded aggregate message published on ``/task/states``."""
 
     takeoff_enabled: bool | None = None
     platform_locked: bool | None = None
     bulb_state: str | None = None
     progress_deg: float | None = None
-    distance_m: float | None = None
-    bulb_pose: tuple[float, ...] | None = None
-    initial_bulb_pose: tuple[float, ...] | None = None
 
     @classmethod
     def from_message(cls, message: String) -> "TaskState":
@@ -117,9 +120,6 @@ class TaskState:
             platform_locked=locked,
             bulb_state=bulb_state,
             progress_deg=_finite_float(payload.get("progress_deg")),
-            distance_m=_finite_float(payload.get("distance_m")),
-            bulb_pose=_vector(payload.get("bulb_pose"), 7),
-            initial_bulb_pose=_vector(payload.get("initial_bulb_pose"), 7),
         )
 
 
@@ -142,46 +142,60 @@ class RflyarmTaskClient(Node):
         self.task_state = TaskState()
         self.task_state_sequence = 0
 
-        qos = QoSProfile(
+        # Mirror of the bridge: commands queue, state feedback keeps only the
+        # newest sample so a busy client never acts on a stale pose.
+        command_qos = QoSProfile(
             history=HistoryPolicy.KEEP_LAST,
-            depth=10,
+            depth=DEFAULT_PUBLISH_CONFIG.command_queue_depth,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.VOLATILE,
+        )
+        state_qos = QoSProfile(
+            history=HistoryPolicy.KEEP_LAST,
+            depth=DEFAULT_PUBLISH_CONFIG.state_queue_depth,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.VOLATILE,
+        )
+        sync_state_qos = QoSProfile(
+            history=HistoryPolicy.KEEP_LAST,
+            depth=DEFAULT_PUBLISH_CONFIG.synchronized_state_queue_depth,
             reliability=ReliabilityPolicy.RELIABLE,
             durability=DurabilityPolicy.VOLATILE,
         )
         clock_qos = QoSProfile(
             history=HistoryPolicy.KEEP_LAST,
-            depth=1,
+            depth=DEFAULT_PUBLISH_CONFIG.clock_queue_depth,
             reliability=ReliabilityPolicy.RELIABLE,
             durability=DurabilityPolicy.VOLATILE,
         )
 
         self.drone_publisher = self.create_publisher(
-            PoseStamped, TOPICS.drone_command_pose, qos
+            PoseStamped, TOPICS.drone_command_pose, command_qos
         )
         self.joint_publisher = self.create_publisher(
-            JointState, TOPICS.joint_command, qos
+            JointState, TOPICS.joint_command, command_qos
         )
         self.ee_publisher = self.create_publisher(
-            Float64MultiArray, TOPICS.arm_command_ee_position, qos
+            Float64MultiArray, TOPICS.arm_command_ee_position, command_qos
         )
         self.task_publisher = self.create_publisher(
-            String, TOPICS.task_command, qos
+            String, TOPICS.task_command, command_qos
         )
 
         self.create_subscription(
             Clock, TOPICS.clock, self._clock_callback, clock_qos
         )
         self.create_subscription(
-            PoseStamped, TOPICS.drone_pose, self._drone_callback, qos
+            PoseStamped, TOPICS.drone_pose, self._drone_callback, sync_state_qos
         )
         self.create_subscription(
-            JointState, TOPICS.joint_states, self._joint_callback, qos
+            JointState, TOPICS.joint_states, self._joint_callback, sync_state_qos
         )
         self.create_subscription(
-            Float64MultiArray, TOPICS.arm_ee_position, self._ee_callback, qos
+            Float64MultiArray, TOPICS.arm_ee_position, self._ee_callback, state_qos
         )
         self.create_subscription(
-            String, TOPICS.task_state, self._task_callback, qos
+            String, TOPICS.task_state, self._task_callback, state_qos
         )
 
     @staticmethod
@@ -211,11 +225,24 @@ class RflyarmTaskClient(Node):
         self._previous_drone_sample = (stamp_s, point)
 
     def _joint_callback(self, message: JointState) -> None:
-        self.joint_positions = {
-            str(name): float(position)
-            for name, position in zip(message.name, message.position)
-            if math.isfinite(float(position))
-        }
+        positions: dict[str, float] = {}
+        for name, position in zip(message.name, message.position):
+            numeric = float(position)
+            if not math.isfinite(numeric):
+                continue
+            name = str(name)
+            if name == GRIPPER_NAME:
+                try:
+                    numeric = gripper_normalized_to_angle_rad(numeric)
+                except ValueError:
+                    self.get_logger().warning(
+                        "Ignoring gripper feedback outside normalized range "
+                        f"[{GRIPPER_NORMALIZED_MIN:.1f}, "
+                        f"{GRIPPER_NORMALIZED_MAX:.1f}]: {numeric:.6f}"
+                    )
+                    continue
+            positions[name] = numeric
+        self.joint_positions = positions
         self.joint_velocities = {
             str(name): float(velocity)
             for name, velocity in zip(message.name, message.velocity)
@@ -362,10 +389,24 @@ class RflyarmTaskClient(Node):
         self,
         positions: dict[str, float],
     ) -> int:
+        """Publish arm-radian targets and a normalized gripper target."""
+
         allowed = set(ACTIVE_ARM_JOINT_NAMES) | {GRIPPER_NAME}
         unknown = set(positions) - allowed
         if unknown:
             raise ValueError(f"unknown joint command(s): {sorted(unknown)}")
+        for name, position in positions.items():
+            value = float(position)
+            if not math.isfinite(value):
+                raise ValueError(f"target for {name} must be finite")
+            if name == GRIPPER_NAME and not (
+                GRIPPER_NORMALIZED_MIN <= value <= GRIPPER_NORMALIZED_MAX
+            ):
+                raise ValueError(
+                    "normalized gripper target must be in "
+                    f"[{GRIPPER_NORMALIZED_MIN:.1f}, "
+                    f"{GRIPPER_NORMALIZED_MAX:.1f}], got {value:.6f}"
+                )
         message = JointState()
         message.name = list(positions)
         message.position = [float(positions[name]) for name in message.name]
@@ -373,13 +414,32 @@ class RflyarmTaskClient(Node):
         self.joint_publisher.publish(message)
         return previous
 
-    def publish_gripper(self, command: float) -> int:
-        value = float(command)
-        if not math.isfinite(value) or not 0.0 <= value <= 1.0:
-            raise ValueError("gripper command must be finite and in [0, 1]")
+    def publish_gripper(self, normalized: float) -> int:
+        """Publish a normalized gripper position on ``/joint_command``."""
+
+        value = float(normalized)
+        if (
+            not math.isfinite(value)
+            or not GRIPPER_NORMALIZED_MIN <= value <= GRIPPER_NORMALIZED_MAX
+        ):
+            raise ValueError(
+                "normalized gripper target must be finite and in "
+                f"[{GRIPPER_NORMALIZED_MIN:.1f}, "
+                f"{GRIPPER_NORMALIZED_MAX:.1f}]"
+            )
         return self.publish_joint_targets({GRIPPER_NAME: value})
 
-    def wait_for_gripper(
+    def publish_gripper_angle_rad(self, angle_rad: float) -> int:
+        """Publish a physical-angle target through the normalized ROS topic.
+
+        This is intentionally an explicit compatibility helper for internal
+        callers and tests; the public ``/joint_command`` contract remains
+        normalized.
+        """
+
+        return self.publish_gripper(gripper_angle_rad_to_normalized(angle_rad))
+
+    def wait_for_gripper_angle_rad(
         self,
         target: float,
         *,
@@ -389,10 +449,20 @@ class RflyarmTaskClient(Node):
         arm_speed_limit_rad_s: float = ARM_SPEED_LIMIT_RAD_S,
         stable_duration_s: float = GRIPPER_STABLE_DURATION_S,
     ) -> None:
+        """Internal wait helper using the physical angle in radians."""
+
         value = float(target)
         speed_limit = float(speed_limit_rad_s)
         arm_speed_limit = float(arm_speed_limit_rad_s)
         stable_duration = float(stable_duration_s)
+        if (
+            not math.isfinite(value)
+            or not GRIPPER_MIN_ANGLE_RAD <= value <= GRIPPER_MAX_ANGLE_RAD
+        ):
+            raise ValueError(
+                "gripper target must be finite and in "
+                f"[{GRIPPER_MIN_ANGLE_RAD:.6f}, {GRIPPER_MAX_ANGLE_RAD:.6f}] rad"
+            )
         if not math.isfinite(speed_limit) or speed_limit < 0.0:
             raise ValueError("gripper speed limit must be finite and non-negative")
         if not math.isfinite(arm_speed_limit) or arm_speed_limit < 0.0:
@@ -439,14 +509,70 @@ class RflyarmTaskClient(Node):
             return stable and stable_elapsed_s >= stable_duration
 
         try:
-            self.spin_until(reached, f"gripper command {value:.2f}")
+            self.spin_until(reached, f"gripper angle {value:.3f} rad")
         except TimeoutError as exc:
             raise TimeoutError(
-                f"{exc}; gripper error={last[0]:.4f}, "
+                f"{exc}; gripper error={last[0]:.4f} rad, "
                 f"gripper speed={last[1]:.4f} rad/s, "
                 f"max arm speed={last[2]:.4f} rad/s, "
                 f"stable={last[3]:.3f}/{stable_duration:.3f} s"
             ) from exc
+
+    def wait_for_gripper(
+        self,
+        target: float,
+        *,
+        after_sequence: int = 0,
+        tolerance: float = 0.06,
+        speed_limit_rad_s: float = GRIPPER_SPEED_LIMIT_RAD_S,
+        arm_speed_limit_rad_s: float = ARM_SPEED_LIMIT_RAD_S,
+        stable_duration_s: float = GRIPPER_STABLE_DURATION_S,
+    ) -> None:
+        """Wait for a normalized gripper target from ``/joint_command``."""
+
+        self.wait_for_gripper_normalized(
+            target,
+            after_sequence=after_sequence,
+            tolerance=tolerance,
+            speed_limit_rad_s=speed_limit_rad_s,
+            arm_speed_limit_rad_s=arm_speed_limit_rad_s,
+            stable_duration_s=stable_duration_s,
+        )
+
+    def wait_for_gripper_normalized(
+        self,
+        target: float,
+        *,
+        after_sequence: int = 0,
+        tolerance: float = 0.06,
+        speed_limit_rad_s: float = GRIPPER_SPEED_LIMIT_RAD_S,
+        arm_speed_limit_rad_s: float = ARM_SPEED_LIMIT_RAD_S,
+        stable_duration_s: float = GRIPPER_STABLE_DURATION_S,
+    ) -> None:
+        """Wait for a normalized target while checking physical feedback."""
+
+        normalized = float(target)
+        if (
+            not math.isfinite(normalized)
+            or not GRIPPER_NORMALIZED_MIN <= normalized <= GRIPPER_NORMALIZED_MAX
+        ):
+            raise ValueError(
+                "normalized gripper target must be finite and in "
+                f"[{GRIPPER_NORMALIZED_MIN:.1f}, "
+                f"{GRIPPER_NORMALIZED_MAX:.1f}]"
+            )
+        tolerance_normalized = float(tolerance)
+        if not math.isfinite(tolerance_normalized) or tolerance_normalized < 0.0:
+            raise ValueError("normalized gripper tolerance must be finite and non-negative")
+        half_span_rad = 0.5 * (GRIPPER_MAX_ANGLE_RAD - GRIPPER_MIN_ANGLE_RAD)
+        self.wait_for_gripper_angle_rad(
+            gripper_normalized_to_angle_rad(normalized),
+            after_sequence=after_sequence,
+            tolerance=tolerance_normalized * half_span_rad,
+            speed_limit_rad_s=speed_limit_rad_s,
+            arm_speed_limit_rad_s=arm_speed_limit_rad_s,
+            stable_duration_s=stable_duration_s,
+        )
 
     def publish_ee_target(self, target: Iterable[float]) -> int:
         values = tuple(float(item) for item in target)
@@ -575,9 +701,11 @@ def stop_simulator(simulator: subprocess.Popen | None) -> None:
 __all__ = [
     "ACTIVE_ARM_JOINT_NAMES",
     "COMMAND_TIMEOUT_S",
-    "GRIPPER_CLOSED_COMMAND",
+    "GRIPPER_MAX_ANGLE_RAD",
+    "GRIPPER_MIN_ANGLE_RAD",
     "GRIPPER_NAME",
-    "GRIPPER_OPEN_COMMAND",
+    "GRIPPER_NORMALIZED_MAX",
+    "GRIPPER_NORMALIZED_MIN",
     "PROJECT_ROOT",
     "RflyarmTaskClient",
     "STARTUP_TIMEOUT_S",

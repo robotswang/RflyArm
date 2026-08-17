@@ -27,12 +27,12 @@ ros2 topic echo /clock
 ros2 topic echo /drone/pose
 ros2 topic echo /joint_states
 ros2 topic echo /arm/ee_pos
-ros2 topic echo /task/state
+ros2 topic echo /task/states
 
 # 查看 RGB-D 图像
 ros2 run rqt_image_view rqt_image_view
 
-# 控制夹爪: 0.0 为关闭，1.0 为打开
+# 控制夹爪，归一化到 [-1, 1]，-1 为关闭，+1 为打开
 ros2 topic pub --once /joint_command sensor_msgs/msg/JointState \
   "{name: [gripper], position: [1.0]}"
 
@@ -60,7 +60,17 @@ ros2 topic pub --once /task/command std_msgs/msg/String \
 以下为拆灯演示脚本，运行后会自行启动仿真、执行旋拧拆灯任务：
 
 ```bash
+# 完整流程：起飞、接触天花板、锁定、拆灯、解锁并降落
 ./remove_bulb.py
+
+# 固定待机：平台直接锁定于天花板，不发送机械臂/夹爪控制指令
+./remove_bulb.py --fixed
+
+# 固定平台拆灯：平台直接锁定于天花板，执行五次预设旋拧
+./remove_bulb.py --fixed-remove
+
+# 固定平台单次旋拧：使用相同固定初态，但只执行一次预设旋拧
+./remove_bulb.py --fixed-remove-once
 ```
 
 ## ROS 2 控制
@@ -68,18 +78,27 @@ ros2 topic pub --once /task/command std_msgs/msg/String \
 | 模块 | 方向 | 话题 | 类型 | 说明 |
 |---|---|---|---|---|
 | 飞行平台 | 输入 | `/drone/cmd_pose` | `geometry_msgs/msg/PoseStamped` | 已起飞后接受；`map` 下的飞行目标位姿 |
-| 飞行平台 | 输出 | `/drone/pose` | `geometry_msgs/msg/PoseStamped` | `map` 下的位置与四元数姿态（60 Hz） |
-| 机械臂与夹爪 | 输入 | `/joint_command` | `sensor_msgs/msg/JointState` | 可发送任意子集：主动关节 `arm_joint1`、`arm_joint2`、`arm_joint3`、`arm_joint5`、`arm_joint6` 的位置目标（rad），及 `gripper` 命令（`0.0` 关闭、`1.0` 打开）；`arm_joint4` 为被动腱索关节，不可命令 |
-| 机械臂与夹爪 | 输出 | `/joint_states` | `sensor_msgs/msg/JointState` | 五个主动关节的实测位置、速度、力/力矩，及 `gripper` 逻辑状态（60 Hz） |
+| 飞行平台 | 输出 | `/drone/pose` | `geometry_msgs/msg/PoseStamped` | `map` 下的位置与四元数姿态（50 Hz） |
+| 机械臂与夹爪 | 输入 | `/joint_command` | `sensor_msgs/msg/JointState` | 可发送任意子集：主动关节 `arm_joint1`、`arm_joint2`、`arm_joint3`、`arm_joint5`、`arm_joint6` 的位置目标（rad），及 `gripper.position` 归一化目标（`[-1,+1]`；`-1` 关闭、`+1` 打开、中间值均可命令）；仿真内部映射到主关节 `[-π/6,+π/6]` rad；`arm_joint4` 为被动腱索关节，不可命令 |
+| 机械臂与夹爪 | 输出 | `/joint_states` | `sensor_msgs/msg/JointState` | 五个主动关节的位置（rad），以及 `gripper.position` 归一化反馈（`[-1,+1]`，50 Hz）；夹爪 `velocity` 仍为 rad/s，`effort` 仍为 N·m |
 | 机械臂与夹爪 | 输入 | `/arm/cmd_ee_pos` | `std_msgs/msg/Float64MultiArray` | `flight_base`/FLU 下的夹爪 TCP 目标：`[x_m, y_m, z_m, pitch_rad, roll_rad]`；TCP 为 `arm_link6` 局部 +Z 方向固定偏移 0.16 m，夹爪不包含在此命令中 |
-| 机械臂与夹爪 | 输出 | `/arm/ee_pos` | `std_msgs/msg/Float64MultiArray` | PhysX 实测夹爪 TCP 反馈：`[x_m, y_m, z_m, pitch_rad, roll_rad]`（60 Hz）；运行时持续与模型 FK 交叉校验 |
+| 机械臂与夹爪 | 输出 | `/arm/ee_pos` | `std_msgs/msg/Float64MultiArray` | PhysX 实测夹爪 TCP 反馈：`[x_m, y_m, z_m, pitch_rad, roll_rad]`（50 Hz）；运行时持续与模型 FK 交叉校验 |
 | 拆灯任务 | 输入 | `/task/command` | `std_msgs/msg/String` | JSON 命令；仅支持 `takeoff` 和 `platform_lock` |
-| 拆灯任务 | 输出 | `/task/state` | `std_msgs/msg/String` | 聚合 JSON 状态：`takeoff_enabled`、`platform_locked`、`bulb_state`、`progress_deg`、`distance_m`、`bulb_pose`、`initial_bulb_pose`（60 Hz） |
-| 仿真时钟 | 输出 | `/clock` | `rosgraph_msgs/msg/Clock` | 由物理步长推进的 ROS 仿真时间（250 Hz） |
-| RGB-D 相机 | 输出 | `/depth_camera/color/image_raw` | `sensor_msgs/msg/Image` | RGB 图像，`rgb8`、640×480（30 Hz） |
-| RGB-D 相机 | 输出 | `/depth_camera/color/camera_info` | `sensor_msgs/msg/CameraInfo` | RGB 相机内参与光学坐标系信息（30 Hz） |
-| RGB-D 相机 | 输出 | `/depth_camera/depth/image_raw` | `sensor_msgs/msg/Image` | 到成像平面的深度图，`32FC1`、640×480（30 Hz） |
-| RGB-D 相机 | 输出 | `/depth_camera/depth/camera_info` | `sensor_msgs/msg/CameraInfo` | 深度相机内参与光学坐标系信息（30 Hz） |
+| 拆灯任务 | 输出 | `/task/states` | `std_msgs/msg/String` | 聚合 JSON 状态：`takeoff_enabled`、`platform_locked`、`bulb_state`、`progress_deg`（50 Hz） |
+| 仿真时钟 | 输出 | `/clock` | `rosgraph_msgs/msg/Clock` | 由物理步长推进的 ROS 仿真时间，每个物理步发布一次（250 Hz） |
+| RGB-D 相机 | 输出 | `<prefix>/color/image_raw` | `sensor_msgs/msg/Image` | RGB 图像，`rgb8`、640×480（50 Hz） |
+| RGB-D 相机 | 输出 | `<prefix>/color/camera_info` | `sensor_msgs/msg/CameraInfo` | RGB 相机内参与光学坐标系信息（50 Hz） |
+| RGB-D 相机 | 输出 | `<prefix>/depth/image_raw` | `sensor_msgs/msg/Image` | 到成像平面的深度图，`32FC1`、640×480（50 Hz） |
+| RGB-D 相机 | 输出 | `<prefix>/depth/camera_info` | `sensor_msgs/msg/CameraInfo` | 深度相机内参与光学坐标系信息（50 Hz） |
+
+仿真提供两路 RGB-D 相机，上表中的 `<prefix>` 取以下两个值之一：
+
+| 相机 | 话题前缀 | `frame_id` | 安装 |
+|---|---|---|---|
+| 手部相机 | `/hand_camera` | `hand_camera_optical_frame` | 随 `arm_link6` 运动，俯视夹爪 TCP 方向 |
+| 头部相机 | `/head_camera` | `head_camera_optical_frame` | 固定于飞行平台，光轴朝平台中心 |
+
+相机话题按需发布：没有订阅者时跳过 GPU→CPU 图像传输。`/joint_states` 与 `/drone/pose` 使用 `KEEP_LAST(10)` 队列以便按精确时间戳配对，其余状态话题为 `KEEP_LAST(1)`。
 
 ## 项目架构
 
@@ -88,6 +107,7 @@ RflyArm/
 ├── run_simulation.py                  # 固定启动入口与 Isaac Lab/Isaac Sim 环境自举
 ├── remove_bulb.py                     # 自动拆灯任务时序
 ├── Collected_World/                   # 运行场景入口 World0.usd 与已收集 USD 资产
+├── bulb_removal_rl/                   # Isaac Lab/RSL-RL 强化学习拆灯环境
 ├── model/                             # URDF 与网格资源（整体保留）
 ├── simulation/
 │   ├── config.py                      # 全局运行与可视化配置

@@ -108,18 +108,6 @@ class TaskInterface:
             return None
         return numeric if math.isfinite(numeric) else None
 
-    @classmethod
-    def _pose_or_none(cls, value) -> list[float] | None:
-        if value is None:
-            return None
-        try:
-            values = [cls._finite_float_or_none(component) for component in value]
-        except TypeError:
-            return None
-        if len(values) != 7 or any(component is None for component in values):
-            return None
-        return [float(component) for component in values]
-
     @staticmethod
     def _read_optional_attribute(instance, name: str):
         """Read optional telemetry without allowing it to stop simulation."""
@@ -130,7 +118,7 @@ class TaskInterface:
             return None
 
     def state_payload(self) -> dict:
-        """Build the aggregate JSON-compatible state for ``/task/state``."""
+        """Build the aggregate JSON-compatible state for ``/task/states``."""
 
         payload = {
             "takeoff_enabled": self.is_takeoff_enabled(),
@@ -139,9 +127,6 @@ class TaskInterface:
             ),
             "bulb_state": None,
             "progress_deg": None,
-            "distance_m": None,
-            "bulb_pose": None,
-            "initial_bulb_pose": None,
         }
         if self.ceiling_bulb is None:
             return payload
@@ -158,21 +143,6 @@ class TaskInterface:
             payload["progress_deg"] = self._finite_float_or_none(
                 self._read_optional_attribute(progress, "logical_angle_deg")
             )
-        payload["distance_m"] = self._finite_float_or_none(
-            self._read_optional_attribute(self.ceiling_bulb, "separation_m")
-        )
-        payload["bulb_pose"] = self._pose_or_none(
-            self._read_optional_attribute(
-                self.ceiling_bulb,
-                "current_root_pose_xyzw",
-            )
-        )
-        payload["initial_bulb_pose"] = self._pose_or_none(
-            self._read_optional_attribute(
-                self.ceiling_bulb,
-                "initial_root_pose_xyzw",
-            )
-        )
         return payload
 
     def is_takeoff_enabled(self) -> bool:

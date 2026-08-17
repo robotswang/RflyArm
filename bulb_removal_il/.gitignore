@@ -1,0 +1,12 @@
+# Project-generated datasets, training outputs, and runtime cache.
+/data/
+/outputs/
+/cache/
+
+# Local-only test suite.
+/tests/
+
+# Python-generated artifacts.
+__pycache__/
+*.py[cod]
+/.pytest_cache/

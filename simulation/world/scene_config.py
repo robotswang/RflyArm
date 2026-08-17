@@ -12,9 +12,7 @@ from isaaclab.utils.configclass import configclass
 from simulation.robot.spec import (
     ARM_DRIVE_DAMPING,
     ARM_DRIVE_STIFFNESS,
-    GRIPPER_ANGLE_OFFSET_RAD,
-    GRIPPER_ANGLE_SCALE_RAD,
-    GRIPPER_OPEN_COMMAND,
+    GRIPPER_MAX_ANGLE_RAD,
 )
 
 
@@ -38,16 +36,11 @@ FLIGHT_AUTHORED_COLLISION_MIN_Z_M = -0.021342486143112183
 # z=0 ground plane.
 FLIGHT_INITIAL_ROOT_Z_M = 0.345
 
-# The public gripper command is normalized to [0, 1] and maps safely inside the
-# master's +/-30-degree limit with ``q = -0.5 + command``.  Initialise the
-# articulation with the open/default command directly in the scene so the
-# first state exposed by Isaac Lab is already gripper=1.0; the runtime controller does not
-# need to introduce a first-frame target jump.
-FLIGHT_INITIAL_GRIPPER_COMMAND = GRIPPER_OPEN_COMMAND
-FLIGHT_INITIAL_GRIPPER_ANGLE_RAD = (
-    GRIPPER_ANGLE_OFFSET_RAD
-    + GRIPPER_ANGLE_SCALE_RAD * FLIGHT_INITIAL_GRIPPER_COMMAND
-)
+# The public ROS gripper position is normalized, while the articulation is
+# authored in physical radians.  Initialise it directly at the open angle so
+# the first state exposed by Isaac Lab is already stable; the runtime
+# controller does not need to introduce a first-frame target jump.
+FLIGHT_INITIAL_GRIPPER_ANGLE_RAD = GRIPPER_MAX_ANGLE_RAD
 FLIGHT_GRIPPER_JOINT_POSITIONS = {
     "gripper_joint_r1": +FLIGHT_INITIAL_GRIPPER_ANGLE_RAD,
     "gripper_joint_r2": -FLIGHT_INITIAL_GRIPPER_ANGLE_RAD,
@@ -130,11 +123,11 @@ class RflyarmSceneCfg(InteractiveSceneCfg):
         },
     )
 
-    depth_camera = CameraCfg(
+    hand_camera = CameraCfg(
         # The launcher recreates this runtime sensor from the stable
-        # configuration below, then drives it from the physical flight body.
-        prim_path="/World/depth_camera",
-        update_period=1.0 / 30.0,
+        # configuration below, then drives it from the physical arm_link6 body.
+        prim_path="/World/hand_camera",
+        update_period=1.0 / 50.0,
         # Keep the reported camera pose synchronized with the explicitly
         # driven world transform instead of returning the initialization pose.
         update_latest_camera_pose=True,
@@ -150,8 +143,30 @@ class RflyarmSceneCfg(InteractiveSceneCfg):
             clipping_range=(0.05, 2.0),
         ),
         offset=CameraCfg.OffsetCfg(
-            pos=(0.14, 0.0, 0.10),
-            rot=(0.0, 0.0, 0.0, 1.0),
+            pos=(0.0, -0.1, 0.0),
+            rot=(-0.2588190451, 0.0, 0.0, 0.9659258263),
+            convention="ros",
+        ),
+    )
+
+    head_camera = CameraCfg(
+        # Fixed on the physical flight platform and published as the head camera.
+        prim_path="/World/head_camera",
+        update_period=1.0 / 50.0,
+        update_latest_camera_pose=True,
+        height=480,
+        width=640,
+        data_types=["rgb", "distance_to_image_plane"],
+        spawn=sim_utils.PinholeCameraCfg(
+            focal_length=10.5,
+            focus_distance=0.4,
+            horizontal_aperture=20.955,
+            clipping_range=(0.05, 2.0),
+        ),
+        offset=CameraCfg.OffsetCfg(
+            pos=(0.5, 0.0, 0.5),
+            # Aim the ROS camera optical axis (+Z) from the mount point back to the flight-platform center.
+            rot=(-0.5736348500, -0.5736348500, 0.4134526080, 0.4134526080),
             convention="ros",
         ),
     )

@@ -45,7 +45,7 @@ class RosTopicNames:
     # Keeping these separate from the flight/arm contract avoids resurrecting
     # the collection of legacy per-variable bulb topics.
     task_command: str = "/task/command"
-    task_state: str = "/task/state"
+    task_state: str = "/task/states"
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,10 +61,25 @@ class RosFrameNames:
 class RosPublishConfig:
     """Default publication rates and queue depths for the ROS bridge."""
 
-    state_hz: float = 60.0
-    camera_hz: float = 30.0
-    state_queue_depth: int = 10
+    state_hz: float = 50.0
+    camera_hz: float = 50.0
+    # State topics carry a periodic snapshot of the newest truth, so a backlog
+    # is never useful for a controller: one that falls behind wants the current
+    # joint angles, not the ones from 200 ms ago.  Depth 1 makes the publisher
+    # overwrite instead of queue, which bounds latency under a slow subscriber.
+    state_queue_depth: int = 1
+    # Two state topics are exempt.  ``/joint_states`` and ``/drone/pose`` feed
+    # consumers that pair topics by *exact* timestamp: the IL recorder's frame
+    # joiner and the ACT deployment safety gate.  A RELIABLE KEEP_LAST(1)
+    # publisher overwrites an unacknowledged sample as soon as the next one is
+    # produced, so a subscriber that is briefly busy loses that stamp for good
+    # and the pairing fails.  Those two keep a queue on both ends.
+    synchronized_state_queue_depth: int = 10
     clock_queue_depth: int = 1
+    # Commands are edge-triggered events, not state.  They must queue: the
+    # bridge drains its callbacks once per simulation step, so two commands
+    # arriving inside one step would otherwise be silently dropped.
+    command_queue_depth: int = 10
     camera_queue_depth: int = 2
 
     def __post_init__(self) -> None:
@@ -72,7 +87,9 @@ class RosPublishConfig:
         validate_positive_rate(self.camera_hz, "camera_hz")
         for name, value in (
             ("state_queue_depth", self.state_queue_depth),
+            ("synchronized_state_queue_depth", self.synchronized_state_queue_depth),
             ("clock_queue_depth", self.clock_queue_depth),
+            ("command_queue_depth", self.command_queue_depth),
             ("camera_queue_depth", self.camera_queue_depth),
         ):
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
@@ -84,6 +101,8 @@ FRAMES = RosFrameNames()
 DEFAULT_PUBLISH_CONFIG = RosPublishConfig()
 ROS_NODE_NAME = "rflyarm_bridge"
 GRIPPER_COMMAND_NAME = PUBLIC_GRIPPER_NAME
+# ``JointState.position`` for this name is normalized to [-1, 1] at the ROS
+# boundary; the simulator's internal master-joint target remains radians.
 
 
 __all__ = [

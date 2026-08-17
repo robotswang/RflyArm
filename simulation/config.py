@@ -5,7 +5,7 @@ from __future__ import annotations
 
 DEVICE = "cuda:0"
 PHYSICS_DT = 1.0 / 250.0
-RENDER_INTERVAL = 4
+RENDER_INTERVAL = 5
 
 FLIGHT_TARGET_XY = (0.0, 0.0)
 TAKEOFF_ALTITUDE_M = 1.0

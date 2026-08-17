@@ -37,8 +37,19 @@ class DepthCameraRos2Publisher:
         node,
         camera,
         publish_hz: float = DEFAULT_PUBLISH_CONFIG.camera_hz,
+        topic_prefix: str | None = None,
+        frame_id: str = DEPTH_CAMERA_FRAME,
     ) -> None:
         self.camera = camera
+        prefix = TOPICS.color_image.rsplit("/color/image_raw", 1)[0] if topic_prefix is None else topic_prefix
+        prefix = "/" + prefix.strip("/")
+        if prefix == "/":
+            raise ValueError("camera topic_prefix must not be empty")
+        self.color_image_topic = f"{prefix}/color/image_raw"
+        self.depth_image_topic = f"{prefix}/depth/image_raw"
+        self.color_camera_info_topic = f"{prefix}/color/camera_info"
+        self.depth_camera_info_topic = f"{prefix}/depth/camera_info"
+        self.frame_id = str(frame_id)
         self.publish_period = 1.0 / validate_positive_rate(
             publish_hz, "camera_publish_hz"
         )
@@ -57,16 +68,16 @@ class DepthCameraRos2Publisher:
             durability=DurabilityPolicy.VOLATILE,
         )
         self.color_image_publisher = node.create_publisher(
-            Image, COLOR_IMAGE_TOPIC, camera_qos
+            Image, self.color_image_topic, camera_qos
         )
         self.depth_image_publisher = node.create_publisher(
-            Image, DEPTH_IMAGE_TOPIC, camera_qos
+            Image, self.depth_image_topic, camera_qos
         )
         self.color_camera_info_publisher = node.create_publisher(
-            CameraInfo, COLOR_CAMERA_INFO_TOPIC, camera_qos
+            CameraInfo, self.color_camera_info_topic, camera_qos
         )
         self.depth_camera_info_publisher = node.create_publisher(
-            CameraInfo, DEPTH_CAMERA_INFO_TOPIC, camera_qos
+            CameraInfo, self.depth_camera_info_topic, camera_qos
         )
 
     @staticmethod
@@ -214,7 +225,7 @@ class DepthCameraRos2Publisher:
         if color_requested:
             color_image = Image()
             color_image.header.stamp = stamp
-            color_image.header.frame_id = DEPTH_CAMERA_FRAME
+            color_image.header.frame_id = self.frame_id
             color_image.height = height
             color_image.width = width
             color_image.encoding = "rgb8"
@@ -225,7 +236,7 @@ class DepthCameraRos2Publisher:
         if depth_requested:
             depth_image = Image()
             depth_image.header.stamp = stamp
-            depth_image.header.frame_id = DEPTH_CAMERA_FRAME
+            depth_image.header.frame_id = self.frame_id
             depth_image.height = height
             depth_image.width = width
             depth_image.encoding = "32FC1"
@@ -236,7 +247,7 @@ class DepthCameraRos2Publisher:
         def make_camera_info() -> CameraInfo:
             info = CameraInfo()
             info.header.stamp = stamp
-            info.header.frame_id = DEPTH_CAMERA_FRAME
+            info.header.frame_id = self.frame_id
             info.height = height
             info.width = width
             info.distortion_model = "plumb_bob"
