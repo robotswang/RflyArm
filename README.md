@@ -102,16 +102,17 @@ ros2 topic pub --once /task/command std_msgs/msg/String \
 
 ## 项目架构
 
+仓库由共享仿真内核、场景/模型资产，以及固定平台和自由悬停两类拆灯学习任务组成。各 RL/IL 子项目的详细安装、训练与部署方法见其各自的 `README.md`。
+
 ```text
 RflyArm/
-├── run_simulation.py                  # 固定启动入口与 Isaac Lab/Isaac Sim 环境自举
-├── remove_bulb.py                     # 自动拆灯任务时序
-├── Collected_World/                   # 运行场景入口 World0.usd 与已收集 USD 资产
-├── bulb_removal_rl/                   # Isaac Lab/RSL-RL 强化学习拆灯环境
-├── model/                             # URDF 与网格资源（整体保留）
+├── run_simulation.py                  # 基础仿真启动入口与 Isaac Lab/Isaac Sim 环境自举
+├── remove_bulb.py                     # 基于 ROS 2 的规则拆灯任务时序与演示入口
+├── Collected_World/                   # World0.usd 场景入口与已收集的 USD 资产
+├── model/                             # 机器人 URDF 与网格源资产
 ├── simulation/
-│   ├── config.py                      # 全局运行与可视化配置
-│   ├── runtime.py                     # 场景装配、物理主循环与各领域协同
+│   ├── config.py                      # 基础仿真时钟、视角与默认目标配置
+│   ├── runtime.py                     # 场景装配、物理主循环与各领域组合入口
 │   ├── robot/
 │   │   ├── spec.py                    # 机器人关节、限位、TCP 与驱动规格
 │   │   ├── flight_controller.py       # 几何飞行控制律
@@ -119,7 +120,7 @@ RflyArm/
 │   │   ├── arm_controller.py          # 五个主动关节的位置控制
 │   │   ├── arm_motion.py              # 笛卡尔轨迹、连续 IK 与 FK/PhysX 诊断
 │   │   ├── arm_kinematics.py          # URDF 一致的 FK 与数值 IK
-│   │   ├── arm_trajectory.py          # 同步五次笛卡尔轨迹
+│   │   ├── arm_trajectory.py          # 同步五次多项式笛卡尔轨迹
 │   │   └── gripper_controller.py      # 单主关节、五 mimic 关节的夹爪控制
 │   ├── world/
 │   │   ├── scene_config.py            # Isaac Lab 场景、机器人和相机配置
@@ -139,5 +140,9 @@ RflyArm/
 │   │   ├── markers.py                 # TCP、灯泡角度与抓取环标记
 │   │   └── rotors.py                  # 旋翼视觉旋转同步
 │   └── __init__.py
+├── bulb_removal_rl/                   # 固定平台拆灯 RL（Isaac Lab/RSL-RL）
+├── bulb_removal_hover_rl/             # 自由悬停拆灯 RL（含内部飞控）
+├── bulb_removal_il/                   # 固定平台拆灯 IL（LeRobot/ACT）
+├── bulb_removal_hover_il/             # 自由悬停拆灯 IL（LeRobot/ACT）
 └── README.md
 ```
