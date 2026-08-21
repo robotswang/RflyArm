@@ -33,8 +33,15 @@ class RosTopicNames:
     joint_states: str = "/joint_states"
     arm_command_ee_position: str = "/arm/cmd_ee_pos"
     arm_ee_position: str = "/arm/ee_pos"
+    # Additional measured TCP feedback expressed in the world frame.  Cartesian
+    # commands remain flight-base-relative on ``arm_command_ee_position``.
+    arm_ee_world_position: str = "/arm/ee_pos_world"
     drone_command_pose: str = "/drone/cmd_pose"
     drone_pose: str = "/drone/pose"
+    # Timestamped platform velocity feedback.  ``linear`` is expressed in
+    # the world frame and ``angular`` in the flight-base frame, matching the
+    # simulator flight-controller state contract.
+    drone_velocity: str = "/drone/velocity"
     clock: str = "/clock"
     color_image: str = "/depth_camera/color/image_raw"
     depth_image: str = "/depth_camera/depth/image_raw"

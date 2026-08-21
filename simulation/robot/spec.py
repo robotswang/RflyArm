@@ -87,10 +87,10 @@ GRIPPER_FEEDBACK_TOLERANCE_RAD = 5.0e-5
 # be written straight to the drive, so the target jumped the whole 1.047 rad
 # span in one physics step: the jaws reached 28-52 rad/s, the contact rang by
 # ~0.48 rad (46% of full travel), and the reaction impulse tilted the fixed
-# platform past its 1e-5 quaternion tolerance.  At 5 rad/s a full open-to-close
-# stroke takes ~0.21 s, which spans ~10 frames of the 50 Hz dataset and so also
-# gives an imitation policy visible "closing in progress" frames to learn from.
-GRIPPER_TARGET_SLEW_RAD_S = 5.0
+# platform past its 1e-5 quaternion tolerance.  A 0.5 rad/s limit makes the full
+# open-to-close stroke take about 2.1 s and leaves intermediate frames for the
+# imitation policy to observe the closing motion.
+GRIPPER_TARGET_SLEW_RAD_S = 0.5
 
 
 def gripper_normalized_to_angle_rad(value: float) -> float:

@@ -14,7 +14,7 @@ import time
 from typing import Any, Callable, Iterable
 
 import rclpy
-from geometry_msgs.msg import PoseStamped
+from geometry_msgs.msg import PoseStamped, TwistStamped
 from rclpy.node import Node
 from rclpy.qos import (
     DurabilityPolicy,
@@ -134,11 +134,16 @@ class RflyarmTaskClient(Node):
         self.drone_pose_sequence = 0
         self.drone_speed_mps: float = math.inf
         self._previous_drone_sample: tuple[float, tuple[float, float, float]] | None = None
+        self.drone_linear_velocity: tuple[float, float, float] | None = None
+        self.drone_angular_velocity: tuple[float, float, float] | None = None
+        self.drone_velocity_sequence = 0
         self.joint_positions: dict[str, float] = {}
         self.joint_velocities: dict[str, float] = {}
         self.joint_sequence = 0
         self.ee_position: tuple[float, float, float, float, float] | None = None
         self.ee_sequence = 0
+        self.ee_world_position: tuple[float, float, float, float, float] | None = None
+        self.ee_world_sequence = 0
         self.task_state = TaskState()
         self.task_state_sequence = 0
 
@@ -189,10 +194,19 @@ class RflyarmTaskClient(Node):
             PoseStamped, TOPICS.drone_pose, self._drone_callback, sync_state_qos
         )
         self.create_subscription(
+            TwistStamped, TOPICS.drone_velocity, self._velocity_callback, sync_state_qos
+        )
+        self.create_subscription(
             JointState, TOPICS.joint_states, self._joint_callback, sync_state_qos
         )
         self.create_subscription(
             Float64MultiArray, TOPICS.arm_ee_position, self._ee_callback, state_qos
+        )
+        self.create_subscription(
+            Float64MultiArray,
+            TOPICS.arm_ee_world_position,
+            self._ee_world_callback,
+            state_qos,
         )
         self.create_subscription(
             String, TOPICS.task_state, self._task_callback, state_qos
@@ -223,6 +237,17 @@ class RflyarmTaskClient(Node):
                     sum((current - old) ** 2 for current, old in zip(point, previous_point))
                 ) / elapsed
         self._previous_drone_sample = (stamp_s, point)
+
+    def _velocity_callback(self, message: TwistStamped) -> None:
+        linear = message.twist.linear
+        angular = message.twist.angular
+        values = tuple(float(value) for value in (linear.x, linear.y, linear.z))
+        angular_values = tuple(float(value) for value in (angular.x, angular.y, angular.z))
+        if not all(math.isfinite(value) for value in (*values, *angular_values)):
+            return
+        self.drone_linear_velocity = values
+        self.drone_angular_velocity = angular_values
+        self.drone_velocity_sequence += 1
 
     def _joint_callback(self, message: JointState) -> None:
         positions: dict[str, float] = {}
@@ -255,6 +280,12 @@ class RflyarmTaskClient(Node):
         if values is not None:
             self.ee_position = values  # type: ignore[assignment]
             self.ee_sequence += 1
+
+    def _ee_world_callback(self, message: Float64MultiArray) -> None:
+        values = _vector(message.data, 5)
+        if values is not None:
+            self.ee_world_position = values  # type: ignore[assignment]
+            self.ee_world_sequence += 1
 
     def _task_callback(self, message: String) -> None:
         state = TaskState.from_message(message)
@@ -615,6 +646,47 @@ class RflyarmTaskClient(Node):
         except TimeoutError as exc:
             raise TimeoutError(
                 f"{exc}; position error={last[0]:.4f} m, angle error={math.degrees(last[1]):.2f} deg"
+            ) from exc
+
+    def wait_for_world_ee_target(
+        self,
+        target: Iterable[float],
+        *,
+        after_sequence: int = 0,
+        position_tolerance_m: float = 0.02,
+        angle_tolerance_rad: float = math.radians(6.0),
+    ) -> None:
+        """Wait until world-frame TCP feedback reaches ``target``."""
+
+        desired = tuple(float(item) for item in target)
+        if len(desired) != 5 or not all(math.isfinite(item) for item in desired):
+            raise ValueError("world EE target must contain five finite values")
+        last = (math.inf, math.inf, 0)
+
+        def reached() -> bool:
+            nonlocal last
+            if self.ee_world_position is None or self.ee_world_sequence <= after_sequence:
+                return False
+            position_error = math.sqrt(
+                sum(
+                    (actual - expected) ** 2
+                    for actual, expected in zip(self.ee_world_position[:3], desired[:3])
+                )
+            )
+            angle_errors = [
+                abs(math.atan2(math.sin(actual - expected), math.cos(actual - expected)))
+                for actual, expected in zip(self.ee_world_position[3:], desired[3:])
+            ]
+            angle_error = max(angle_errors)
+            last = (position_error, angle_error, self.ee_world_sequence)
+            return position_error <= position_tolerance_m and angle_error <= angle_tolerance_rad
+
+        try:
+            self.spin_until(reached, f"world EE target {desired}")
+        except TimeoutError as exc:
+            raise TimeoutError(
+                f"{exc}; world position error={last[0]:.4f} m, "
+                f"angle error={math.degrees(last[1]):.2f} deg"
             ) from exc
 
     def publish_task_command(self, payload: dict[str, Any]) -> int:

@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import math
 
+import numpy as np
+
 from simulation.ros.bootstrap import ensure_isaac_ros_python_path
 
 
@@ -12,7 +14,7 @@ ensure_isaac_ros_python_path()
 
 import rclpy
 from builtin_interfaces.msg import Time
-from geometry_msgs.msg import PoseStamped
+from geometry_msgs.msg import PoseStamped, TwistStamped
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
 from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import JointState
@@ -119,8 +121,14 @@ class RflyarmRos2Bridge:
         self.arm_ee_position_publisher = self.node.create_publisher(
             Float64MultiArray, TOPICS.arm_ee_position, qos
         )
+        self.arm_ee_world_position_publisher = self.node.create_publisher(
+            Float64MultiArray, TOPICS.arm_ee_world_position, qos
+        )
         self.drone_pose_publisher = self.node.create_publisher(
             PoseStamped, TOPICS.drone_pose, sync_state_qos
+        )
+        self.drone_velocity_publisher = self.node.create_publisher(
+            TwistStamped, TOPICS.drone_velocity, sync_state_qos
         )
         self.task_state_publisher = self.node.create_publisher(
             String, TOPICS.task_state, qos
@@ -193,8 +201,10 @@ class RflyarmRos2Bridge:
             f"Rflyarm ROS ready: {TOPICS.joint_command} "
             f"name={commandable} (gripper.position normalized [-1, +1]), "
             f"{TOPICS.arm_command_ee_position}, {TOPICS.arm_ee_position}, "
+            f"{TOPICS.arm_ee_world_position}, "
             f"{TOPICS.drone_command_pose}, "
             f"{TOPICS.drone_pose}, {TOPICS.joint_states}, "
+            f"{TOPICS.drone_velocity}, "
             f"{TOPICS.task_command}, {TOPICS.task_state}{camera_topics}"
         )
         self.node.get_logger().info(
@@ -297,6 +307,66 @@ class RflyarmRos2Bridge:
             self.node.get_logger().error(
                 f"Rejected {TOPICS.arm_command_ee_position} command: {exc}"
             )
+
+    @staticmethod
+    def _rotation_matrix_from_quaternion(quaternion: np.ndarray) -> np.ndarray:
+        x, y, z, w = (float(value) for value in quaternion)
+        norm = math.sqrt(x * x + y * y + z * z + w * w)
+        if not math.isfinite(norm) or norm < 1.0e-8:
+            raise ValueError("platform orientation quaternion is invalid")
+        x, y, z, w = (value / norm for value in (x, y, z, w))
+        return np.asarray(
+            (
+                (1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - z * w), 2.0 * (x * z + y * w)),
+                (2.0 * (x * y + z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - x * w)),
+                (2.0 * (x * z - y * w), 2.0 * (y * z + x * w), 1.0 - 2.0 * (x * x + y * y)),
+            ),
+            dtype=float,
+        )
+
+    @staticmethod
+    def _tool_axis_from_reduced_pose(
+        pose: EndEffectorPose, base_to_tcp: np.ndarray
+    ) -> np.ndarray:
+        horizontal = np.asarray(base_to_tcp[:2], dtype=float)
+        norm = float(np.linalg.norm(horizontal))
+        if norm < 1.0e-8:
+            horizontal = np.asarray((0.0, 1.0), dtype=float)
+        else:
+            horizontal = horizontal / norm
+        axis = np.asarray(
+            (
+                math.cos(pose.pitch) * horizontal[0],
+                math.cos(pose.pitch) * horizontal[1],
+                math.sin(pose.pitch),
+            ),
+            dtype=float,
+        )
+        axis_norm = float(np.linalg.norm(axis))
+        return axis / max(axis_norm, 1.0e-12)
+
+    def _body_to_world_ee_pose(
+        self,
+        body_pose: EndEffectorPose,
+        base_position: np.ndarray,
+        quaternion: np.ndarray,
+    ) -> EndEffectorPose:
+        rotation = self._rotation_matrix_from_quaternion(quaternion)
+        base_to_tcp_body = body_pose.position
+        tcp_world = base_position + rotation @ base_to_tcp_body
+        axis_body = self._tool_axis_from_reduced_pose(body_pose, base_to_tcp_body)
+        axis_world = rotation @ axis_body
+        world_pitch = math.atan2(
+            float(axis_world[2]),
+            math.hypot(float(axis_world[0]), float(axis_world[1])),
+        )
+        return EndEffectorPose(
+            x=float(tcp_world[0]),
+            y=float(tcp_world[1]),
+            z=float(tcp_world[2]),
+            pitch=world_pitch,
+            roll=body_pose.roll,
+        )
 
     @staticmethod
     def _yaw_from_quaternion(orientation) -> float:
@@ -409,6 +479,7 @@ class RflyarmRos2Bridge:
             self.arm_motion.update(dt)
         except Exception as exc:
             self.node.get_logger().error(f"Cancelled Cartesian EE trajectory: {exc}")
+            self.arm_motion.cancel()
 
     def publish_states(self, sim_time_ns: int, dt: float) -> None:
         sim_time_ns = int(sim_time_ns)
@@ -432,7 +503,7 @@ class RflyarmRos2Bridge:
                 camera_publisher.update(sim_time_ns, elapsed)
             return
         self.publish_accumulator %= self.publish_period
-        position, quaternion, _linear_velocity, _angular_velocity = self.flight.state()
+        position, quaternion, linear_velocity_w, angular_velocity_b = self.flight.state()
         pose_message = PoseStamped()
         pose_message.header.stamp = stamp
         pose_message.header.frame_id = FRAMES.map
@@ -448,6 +519,27 @@ class RflyarmRos2Bridge:
             pose_message.pose.orientation.w,
         ) = (float(value) for value in quaternion[0].tolist())
         self.drone_pose_publisher.publish(pose_message)
+
+        # Publish the simulator's measured platform velocity with the exact
+        # same stamp as pose and joint feedback.  The flight controller exposes
+        # world-frame linear velocity and body-frame angular velocity; keeping
+        # those conventions explicit avoids estimating velocity by noisy ROS
+        # message differencing in the IL recorder.
+        velocity_message = TwistStamped()
+        velocity_message.header.stamp = stamp
+        velocity_message.header.frame_id = FRAMES.flight_base
+        (
+            velocity_message.twist.linear.x,
+            velocity_message.twist.linear.y,
+            velocity_message.twist.linear.z,
+        ) = (float(value) for value in linear_velocity_w[0].tolist())
+        (
+            velocity_message.twist.angular.x,
+            velocity_message.twist.angular.y,
+            velocity_message.twist.angular.z,
+        ) = (float(value) for value in angular_velocity_b[0].tolist())
+        self.drone_velocity_publisher.publish(velocity_message)
+
         arm_names, arm_positions, arm_velocities, arm_efforts = self.arm.joint_state()
         gripper_names, gripper_positions, gripper_velocities, gripper_efforts = (
             self.gripper.joint_state()
@@ -478,6 +570,14 @@ class RflyarmRos2Bridge:
         ee_message = Float64MultiArray()
         ee_message.data = feedback.pose.as_message_data()
         self.arm_ee_position_publisher.publish(ee_message)
+        world_ee_message = Float64MultiArray()
+        world_feedback = self._body_to_world_ee_pose(
+            feedback.pose,
+            np.asarray(position[0].detach().cpu().tolist(), dtype=float),
+            np.asarray(quaternion[0].detach().cpu().tolist(), dtype=float),
+        )
+        world_ee_message.data = world_feedback.as_message_data()
+        self.arm_ee_world_position_publisher.publish(world_ee_message)
         self._publish_task_state()
         # Publish the camera after /clock so simulation-time consumers have
         # already observed this physical step.
