@@ -7,7 +7,6 @@
 
 import argparse
 import contextlib
-import sys
 
 import gymnasium as gym
 import torch
@@ -16,12 +15,8 @@ import isaaclab_tasks  # noqa: F401
 
 with contextlib.suppress(ImportError):
     import isaaclab_tasks_experimental  # noqa: F401
-from isaaclab_tasks.utils import (
-    add_launcher_args,
-    launch_simulation,
-    resolve_task_config,
-    setup_preset_cli,
-)
+from isaaclab.app import add_launcher_args, launch_simulation
+from isaaclab_tasks.utils import resolve_task_config, setup_preset_cli
 
 # add argparse arguments
 parser = argparse.ArgumentParser(description="Zero agent for Isaac Lab environments.")
@@ -31,16 +26,14 @@ parser.add_argument(
 parser.add_argument("--num_envs", type=int, default=None, help="Number of environments to simulate.")
 parser.add_argument("--task", type=str, default=None, help="Name of the task.")
 # append AppLauncher cli args
+parser.add_argument("--max_steps", type=int, default=0, help="Stop after N steps; <=0 runs until stopped.")
 add_launcher_args(parser)
 # simple agents should open Kit visualizer by default
 parser.set_defaults(visualizer=["kit"])
 args_cli, hydra_args = setup_preset_cli(parser)
-sys.argv = [sys.argv[0]] + hydra_args
 
 import bulb_removal_rl.tasks  # noqa: F401
 from bulb_removal_rl.tasks.manager_based.bulb_removal_rl.bulb_removal_rl_env_cfg import ARM_ZERO_JOINT_ACTION
-
-MAX_STEPS = 100
 
 
 def main():
@@ -49,7 +42,7 @@ def main():
     torch.manual_seed(42)
 
     # parse configuration via Hydra (supports preset selection, e.g. env.sim.physics=newton_mjwarp)
-    env_cfg, _ = resolve_task_config(args_cli.task, "")
+    env_cfg, _ = resolve_task_config(args_cli.task, None, overrides=hydra_args)
 
     with launch_simulation(env_cfg, args_cli):
         # override with CLI arguments
@@ -67,12 +60,12 @@ def main():
         # reset environment
         env.reset()
         # simulate environment
-        # keep running while any visualizer is open, otherwise fall back to MAX_STEPS
         sim = env.unwrapped.sim
         actions = torch.zeros(env.action_space.shape, device=env.unwrapped.device)
         actions[:, :-1] = actions.new_tensor(ARM_ZERO_JOINT_ACTION)
         actions[:, -1] = 0.5  # raw non-negative command selects the +0.5-rad open target
-        while True:
+        step_count = 0
+        while args_cli.max_steps <= 0 or step_count < args_cli.max_steps:
             if sim.visualizers:
                 # visualizer mode: run until the visualizer window is closed
                 if not any(v.is_running() and not v.is_closed for v in sim.visualizers):
@@ -81,6 +74,7 @@ def main():
             with torch.inference_mode():
                 # apply actions
                 env.step(actions)
+                step_count += 1
         # close the simulator
         env.close()
 

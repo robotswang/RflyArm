@@ -10,7 +10,19 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from rflyarm.launch.process import stop_simulator
-from simulation.ros.contract import FRAMES, TOPICS
+from simulation.ros.contract import DEFAULT_PUBLISH_CONFIG, FRAMES, TOPICS
+
+
+def command_endpoints_ready(node):
+    """DDS may discover the state publisher before both command subscriptions."""
+    ready = True
+    for topic in (TOPICS.task_command, TOPICS.drone_command_velocity):
+        names = [sub.node_name for sub in node.get_subscriptions_info_by_topic(topic)]
+        if not names:
+            ready = False
+        elif names != ["rflyarm_bridge"]:
+            raise RuntimeError(f"Unexpected simulation subscribers on {topic}: {names}")
+    return ready
 
 
 def main():
@@ -28,7 +40,7 @@ def main():
         if node.get_node_names() != [node.get_name()]:
             raise RuntimeError("Test domain is already in use")
         sim = subprocess.Popen(
-            [str(ROOT / "rfly"), "sim", "--viz", "none", "--no-cameras", "--no-lidar"],
+            [sys.executable, str(ROOT / "run.py"), "sim", "--viz", "none", "--no-cameras", "--no-lidar"],
             start_new_session=True,
         )
         state = {}
@@ -38,12 +50,18 @@ def main():
             state.update(json.loads(msg.data))
             modes.add(state["flight_control_mode"])
 
-        node.create_subscription(String, TOPICS.task_state, task, 10)
+        feedback_depth = DEFAULT_PUBLISH_CONFIG.state_queue_depth
+        node.create_subscription(String, TOPICS.task_state, task, feedback_depth)
         node.create_subscription(
-            PoseStamped, TOPICS.drone_pose, lambda m: state.update(z=m.pose.position.z), 10
+            PoseStamped, TOPICS.drone_pose, lambda m: state.update(z=m.pose.position.z), feedback_depth
         )
-        takeoff = node.create_publisher(String, TOPICS.task_command, 10)
-        velocity = node.create_publisher(TwistStamped, TOPICS.drone_command_velocity, 1)
+        takeoff = node.create_publisher(
+            String, TOPICS.task_command, DEFAULT_PUBLISH_CONFIG.task_command_queue_depth
+        )
+        velocity = node.create_publisher(
+            TwistStamped, TOPICS.drone_command_velocity,
+            DEFAULT_PUBLISH_CONFIG.velocity_command_queue_depth,
+        )
 
         def wait(label, predicate, timeout=30):
             deadline = time.monotonic() + timeout
@@ -54,10 +72,7 @@ def main():
             print(f"PASS {label}", flush=True)
 
         wait("locked startup", lambda: state.get("platform_locked") and "z" in state, 180)
-        for topic in (TOPICS.task_command, TOPICS.drone_command_velocity):
-            subs = node.get_subscriptions_info_by_topic(topic)
-            if len(subs) != 1 or subs[0].node_name != "rflyarm_bridge":
-                raise RuntimeError(f"Unexpected simulation subscribers: {topic}")
+        wait("command endpoints", lambda: command_endpoints_ready(node), 10)
         takeoff.publish(String(data='{"action":"takeoff"}'))
         wait("takeoff", lambda: state["takeoff_enabled"] and state["z"] >= 0.9)
         cmd = TwistStamped()

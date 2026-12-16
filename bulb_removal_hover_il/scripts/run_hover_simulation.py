@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Launch the airborne hover-removal simulation.
 
-This launcher mirrors the repository-level ``run_simulation.py`` entrypoint,
+This launcher mirrors the standard ``run_simulation.py`` entrypoint,
 but imports the hover IL runtime from this package after Isaac Sim has started.
 The separate import path keeps the fixed-platform runtime used by the original
 IL data-collection workflow independent from the airborne hover workflow.

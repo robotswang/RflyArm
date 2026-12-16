@@ -13,6 +13,7 @@ from typing import Any, Callable
 
 import numpy as np
 
+from .checkpoints import policy_config_directory
 from .contract import (
     HAND_IMAGE_KEY,
     HEAD_IMAGE_KEY,
@@ -95,10 +96,11 @@ class ActService:
         self.torch = torch
         self.prepare_observation_for_inference = prepare_observation_for_inference
         self.checkpoint = checkpoint
-        config = PreTrainedConfig.from_pretrained(
-            self.checkpoint,
-            cli_overrides=[f"--device={device}", f"--n_action_steps={int(execute_steps)}"],
-        )
+        with policy_config_directory(self.checkpoint) as config_dir:
+            config = PreTrainedConfig.from_pretrained(
+                config_dir,
+                cli_overrides=[f"--device={device}", f"--n_action_steps={int(execute_steps)}"],
+            )
         check_policy(config, self.input_shapes, self.output_shapes)
         if execute_steps > int(config.chunk_size):
             raise ValueError(

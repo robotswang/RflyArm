@@ -31,6 +31,7 @@ class RosTopicNames:
     """Public Rflyarm ROS 2 topic names."""
 
     joint_command: str = "/joint_command"
+    gripper_command: str = "/gripper/cmd_position"
     joint_states: str = "/joint_states"
     arm_command_joint_velocity: str = "/arm/cmd_joint_vel"
     arm_joint_velocity: str = "/arm/joint_velocity"
@@ -73,26 +74,17 @@ class RosPublishConfig:
 
     state_hz: float = float(STATE_HZ)
     camera_hz: float = float(CAMERA_HZ)
-    # State topics carry a periodic snapshot of the newest truth, so a backlog
-    # is never useful for a controller: one that falls behind wants the current
-    # joint angles, not the ones from 200 ms ago.  Depth 1 makes the publisher
-    # overwrite instead of queue, which bounds latency under a slow subscriber.
+    # Standard and hover runs share depth one. Capture checks timestamps
+    # independently after taking each sample from DDS.
     state_queue_depth: int = 1
-    # Pose, joint and velocity feedback feed
-    # consumers that pair topics by *exact* timestamp: the IL recorder's frame
-    # joiner and the ACT deployment safety gate.  A RELIABLE KEEP_LAST(1)
-    # publisher overwrites an unacknowledged sample as soon as the next one is
-    # produced, so a subscriber that is briefly busy loses that stamp for good
-    # and the pairing fails. These streams keep a queue on both ends.
-    synchronized_state_queue_depth: int = 10
+    synchronized_state_queue_depth: int = 1
     clock_queue_depth: int = 1
-    # Commands are edge-triggered events, not state.  They must queue: the
-    # bridge drains its callbacks once per simulation step, so two commands
-    # arriving inside one step would otherwise be silently dropped.
-    command_queue_depth: int = 10
-    # Velocity commands are a stream of replaceable setpoints, not events.
+    # Each motion endpoint retains its most recent unread target.
+    command_queue_depth: int = 1
     velocity_command_queue_depth: int = 1
-    camera_queue_depth: int = 2
+    camera_queue_depth: int = 1
+    # Task transitions such as takeoff and locking can arrive in a burst.
+    task_command_queue_depth: int = 10
 
     def __post_init__(self) -> None:
         validate_positive_rate(self.state_hz, "state_hz")
@@ -102,6 +94,7 @@ class RosPublishConfig:
             ("synchronized_state_queue_depth", self.synchronized_state_queue_depth),
             ("clock_queue_depth", self.clock_queue_depth),
             ("command_queue_depth", self.command_queue_depth),
+            ("task_command_queue_depth", self.task_command_queue_depth),
             ("velocity_command_queue_depth", self.velocity_command_queue_depth),
             ("camera_queue_depth", self.camera_queue_depth),
         ):

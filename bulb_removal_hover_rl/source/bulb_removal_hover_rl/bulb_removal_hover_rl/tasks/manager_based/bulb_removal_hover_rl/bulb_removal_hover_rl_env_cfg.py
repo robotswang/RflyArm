@@ -25,7 +25,9 @@ from isaaclab.scene import InteractiveSceneCfg
 from isaaclab.sensors import ContactSensorCfg
 from isaaclab.sensors.frame_transformer.frame_transformer_cfg import FrameTransformerCfg, OffsetCfg
 from isaaclab.utils.configclass import configclass
-from isaaclab_physx.physics import PhysxCfg
+from isaaclab.visualizers import VisualizerCfg
+from isaaclab_isaacsim.physics import PhysxCfg
+from isaaclab_isaacsim.sim.schemas import PhysxArticulationCfg
 
 from learning.rl_common.assets import RFLYARM_USD, TARGET_BULB_USD
 from rflyarm.core.robot_spec import (
@@ -113,8 +115,8 @@ class BulbRemovalHoverSceneCfg(InteractiveSceneCfg):
             func=mdp.spawn_rflyarm,
             usd_path=str(RFLYARM_USD),
             activate_contact_sensors=True,
-            articulation_props=sim_utils.PhysxArticulationRootPropertiesCfg(
-                fix_root_link=False,
+            fix_root_link=False,
+            articulation_props=PhysxArticulationCfg(
                 enabled_self_collisions=False,
                 solver_position_iteration_count=128,
                 solver_velocity_iteration_count=32,
@@ -145,22 +147,22 @@ class BulbRemovalHoverSceneCfg(InteractiveSceneCfg):
                     "^(?!gripper_joint_)(?!arm_joint[1-6]$)"
                     "(?!joint_wrist[12]$)(?!joint_fore[123]$).*$"
                 ],
-                effort_limit_sim=10_000.0,
-                velocity_limit_sim=5.0,
+                joint_effort_limit=10_000.0,
+                joint_velocity_limit=5.0,
                 stiffness=10_000.0,
                 damping=1_000.0,
             ),
             "arm": ImplicitActuatorCfg(
                 joint_names_expr=["^arm_joint[123]$", "^arm_joint[56]$"],
-                effort_limit_sim=500.0,
-                velocity_limit_sim=1.0,
+                joint_effort_limit=500.0,
+                joint_velocity_limit=1.0,
                 stiffness=4_000.0,
                 damping=100.0,
             ),
             "gripper": ImplicitActuatorCfg(
                 joint_names_expr=[f"^{GRIPPER_JOINT_NAME}$"],
-                effort_limit_sim=10_000_000.0,
-                velocity_limit_sim=5.0,
+                joint_effort_limit=10_000_000.0,
+                joint_velocity_limit=5.0,
                 stiffness=200.0,
                 damping=5.0,
             ),
@@ -173,8 +175,8 @@ class BulbRemovalHoverSceneCfg(InteractiveSceneCfg):
             func=mdp.spawn_ceiling_bulb,
             usd_path=str(TARGET_BULB_USD),
             scale=(0.5, 0.5, 0.5),
-            articulation_props=sim_utils.PhysxArticulationRootPropertiesCfg(
-                fix_root_link=True,
+            fix_root_link=True,
+            articulation_props=PhysxArticulationCfg(
                 enabled_self_collisions=False,
             ),
         ),
@@ -661,8 +663,7 @@ class BulbRemovalHoverRlEnvCfg(ManagerBasedRLEnvCfg):
         self.decimation = 2
         self.episode_length_s = 8.0
 
-        self.viewer.eye = (1.8, -1.8, 1.4)
-        self.viewer.lookat = (0.0, 0.0, 0.58)
+        self.sim.visualizer_cfgs = VisualizerCfg(eye=(1.8, -1.8, 1.4), lookat=(0.0, 0.0, 0.58))
 
         self.sim.dt = 1.0 / 100.0
         self.sim.render_interval = self.decimation
@@ -672,9 +673,6 @@ class BulbRemovalHoverRlEnvCfg(ManagerBasedRLEnvCfg):
             enable_external_forces_every_iteration=True,
             solve_articulation_contact_last=True,
         )
-        render_settings = dict(self.sim.render.carb_settings or {})
-        render_settings["/physics/tensors/recursiveLeafPatternMatch"] = False
-        self.sim.render.carb_settings = render_settings
 
 
 @configclass

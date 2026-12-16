@@ -197,6 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     from rclpy.node import Node
     from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
     from sensor_msgs.msg import Image, JointState
+    from std_msgs.msg import Float64
     from simulation.ros.contract import DEFAULT_PUBLISH_CONFIG, TOPICS
 
     import rclpy
@@ -212,19 +213,20 @@ def main(argv: list[str] | None = None) -> int:
             )
             self.last_gripper_command: float | None = INITIAL_GRIPPER_COMMAND
             self._joiner = TimestampFrameJoiner()
-            # Deliberately queued rather than depth 1, unlike every other
-            # ``/joint_states`` consumer.  A recorder must log samples, not
-            # track the newest one: the joiner pairs a joint state with images
-            # by exact timestamp, so a state dropped while this single-threaded
-            # loop is busy encoding images costs that whole frame.
+            # Pair state and images by source timestamp after taking from DDS.
             self.create_subscription(
                 JointState,
                 TOPICS.joint_states,
                 self._joint_cb,
                 DEFAULT_PUBLISH_CONFIG.synchronized_state_queue_depth,
             )
-            # ``/joint_command`` stays queued: it is an event stream and a
-            # dropped open/close edge would mislabel the recorded frames.
+            # Both independent and combined targets supply gripper labels.
+            self.create_subscription(
+                Float64,
+                TOPICS.gripper_command,
+                self._gripper_command_cb,
+                DEFAULT_PUBLISH_CONFIG.command_queue_depth,
+            )
             self.create_subscription(
                 JointState,
                 TOPICS.joint_command,
@@ -242,11 +244,19 @@ def main(argv: list[str] | None = None) -> int:
                 gripper_command=self.last_gripper_command,
             )
 
+        def _set_gripper(self, value: float) -> None:
+            if not np.isfinite(value) or abs(value) > 1.0:
+                raise ValueError("gripper command must be finite and normalized")
+            self.last_gripper_command = 1.0 if value >= 0.0 else -1.0
+
+        def _gripper_command_cb(self, message: Float64) -> None:
+            self._set_gripper(message.data)
+
         def _joint_command_cb(self, message: JointState) -> None:
             positions = parse_joint_positions(message)
             gripper = positions.get("gripper")
             if gripper is not None:
-                self.last_gripper_command = 1.0 if float(gripper) >= 0.0 else -1.0
+                self._set_gripper(float(gripper))
 
         def _head_cb(self, message: Image) -> None:
             image = image_message_to_array(message)
@@ -261,7 +271,7 @@ def main(argv: list[str] | None = None) -> int:
             if joined is None:
                 return None
             timestamp_ns, joint_state, images, captured_command = joined
-            # ``/joint_command`` has no header timestamp.  Therefore only use
+            # Neither gripper command path requires a timestamp. Only use
             # the command known when this joint state arrived.  Never fall
             # back to a later command: doing so would retroactively relabel
             # earlier frames at an open/close boundary.

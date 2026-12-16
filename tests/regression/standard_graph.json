@@ -125,6 +125,11 @@
       "RELIABLE",
       "VOLATILE"
     ],
+    "sub /gripper/cmd_position": [
+      "std_msgs/msg/Float64",
+      "RELIABLE",
+      "VOLATILE"
+    ],
     "sub /joint_command": [
       "sensor_msgs/msg/JointState",
       "RELIABLE",

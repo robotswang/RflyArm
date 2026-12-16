@@ -29,13 +29,13 @@
 
 ## 安装
 
+请先按[根目录安装说明](../README.md#安装)配置 Isaac Lab 3.1.0、Isaac Sim 6.2.0 和配套的 RSL-RL，再安装本任务。
+
 ```bash
 cd ~/RflyArm/bulb_removal_hover_rl
-~/IsaacLab/isaaclab.sh -p -m pip install -e \
+uv pip install --python ~/IsaacLab/.venv/bin/python -e \
   source/bulb_removal_hover_rl
 ```
-
-需要已安装且可运行的 `~/IsaacLab`。采用 editable 安装后，修改包内 Python 文件通常不需要重新安装。
 
 ## 验证
 
@@ -45,7 +45,7 @@ cd ~/RflyArm/bulb_removal_hover_rl
 
 ```bash
 cd ~/RflyArm/bulb_removal_hover_rl
-~/IsaacLab/isaaclab.sh -p scripts/list_envs.py --keyword RFlyArm
+~/IsaacLab/.venv/bin/python scripts/list_envs.py --keyword RFlyArm
 ```
 
 输出应包含 `Isaac-RFlyArm-BulbRemoval-Hover-v0`。
@@ -53,7 +53,7 @@ cd ~/RflyArm/bulb_removal_hover_rl
 运行零动作代理：
 
 ```bash
-~/IsaacLab/isaaclab.sh -p scripts/zero_agent.py \
+~/IsaacLab/.venv/bin/python scripts/zero_agent.py \
   --task Isaac-RFlyArm-BulbRemoval-Hover-v0 \
   --num_envs 1
 ```
@@ -63,7 +63,7 @@ cd ~/RflyArm/bulb_removal_hover_rl
 运行随机动作代理，仅检查动作接口和环境步进：
 
 ```bash
-~/IsaacLab/isaaclab.sh -p scripts/random_agent.py \
+~/IsaacLab/.venv/bin/python scripts/random_agent.py \
   --task Isaac-RFlyArm-BulbRemoval-Hover-v0 \
   --num_envs 1
 ```
@@ -149,7 +149,7 @@ PPO 输出 6 维动作；内部飞控是 0 维动作项，不占用策略输出�
 
 ```bash
 cd ~/RflyArm/bulb_removal_hover_rl
-~/IsaacLab/isaaclab.sh -p scripts/rsl_rl/train.py \
+~/IsaacLab/.venv/bin/python scripts/rsl_rl/train.py \
   --task Isaac-RFlyArm-BulbRemoval-Hover-v0 \
   --num_envs 4096 \
   --max_iterations 10000 \
@@ -168,7 +168,7 @@ logs/rsl_rl/bulb_removal_hover_30deg/<RUN_DIRECTORY>/
 从兼容 checkpoint 续训：
 
 ```bash
-~/IsaacLab/isaaclab.sh -p scripts/rsl_rl/train.py \
+~/IsaacLab/.venv/bin/python scripts/rsl_rl/train.py \
   --task Isaac-RFlyArm-BulbRemoval-Hover-v0 \
   --num_envs 4096 \
   --max_iterations 10000 \
@@ -189,7 +189,7 @@ logs/rsl_rl/bulb_removal_hover_30deg/<RUN_DIRECTORY>/
 
 ```bash
 cd ~/RflyArm/bulb_removal_hover_rl
-~/IsaacLab/isaaclab.sh -p scripts/rsl_rl/play.py \
+~/IsaacLab/.venv/bin/python scripts/rsl_rl/play.py \
   --task Isaac-RFlyArm-BulbRemoval-Hover-v0 \
   --num_envs 1 \
   --checkpoint logs/rsl_rl/bulb_removal_hover_30deg/RUN_DIRECTORY/model_N.pt \
@@ -201,7 +201,7 @@ cd ~/RflyArm/bulb_removal_hover_rl
 录制 400 个策略步：
 
 ```bash
-~/IsaacLab/isaaclab.sh -p scripts/rsl_rl/play.py \
+~/IsaacLab/.venv/bin/python scripts/rsl_rl/play.py \
   --task Isaac-RFlyArm-BulbRemoval-Hover-v0 \
   --num_envs 1 \
   --checkpoint logs/rsl_rl/bulb_removal_hover_30deg/RUN_DIRECTORY/model_N.pt \

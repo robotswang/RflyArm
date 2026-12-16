@@ -12,6 +12,7 @@ from isaaclab_rl.rsl_rl import RslRlMLPModelCfg, RslRlOnPolicyRunnerCfg, RslRlPp
 class PPORunnerCfg(RslRlOnPolicyRunnerCfg):
     """PPO defaults for arm and gripper control under platform motion."""
 
+    init_at_random_ep_len = False
     num_steps_per_env = 64
     max_iterations = 5000
     save_interval = 50

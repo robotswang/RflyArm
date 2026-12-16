@@ -6,7 +6,7 @@ import subprocess
 
 from rflyarm.core.assets import REPO_ROOT as PROJECT_ROOT
 
-SIMULATION_LAUNCHER = PROJECT_ROOT / "run_simulation.py"
+SIMULATION_LAUNCHER = PROJECT_ROOT / "simulation" / "run_simulation.py"
 
 
 def start_simulator() -> subprocess.Popen:

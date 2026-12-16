@@ -94,6 +94,57 @@ def test_only_flash_and_latest_status(conn):
     assert client.close.called
 
 
+def test_dialogue_treats_plan_shaped_output_as_plain_text(conn):
+    client = conn.return_value
+    text = json.dumps({"reply": "ok", "steps": [FLY]})
+    client.getresponse.return_value.read.return_value = mock_response(json.loads(text))
+    history = [dict(role="user", content=str(i)) for i in range(10)]
+    assert deepseek.converse("hello", history) == (text, 42)
+    data = json.loads(client.request.call_args.kwargs["body"])
+    assert data["messages"][0]["content"] == deepseek.DIALOGUE_SYSTEM
+    assert data["messages"][1:-1] == history[-8:]
+    assert data["messages"][-1] == {"role": "user", "content": "hello"}
+    assert data["response_format"] == {"type": "text"}
+
+
+def test_project_chat_sends_only_context_history_and_saved_files(conn):
+    client = conn.return_value
+    changes = {"main.py": "import src.map", "src/map.py": "# 地图"}
+    client.getresponse.return_value.read.return_value = mock_response(
+        {"reply": "可预览修改", "files": changes}
+    )
+    history = [dict(role="user", content=str(i)) for i in range(8)]
+    files = {"main.py": "", "config/地图.json": "{}"}
+    assert deepseek.project_chat("地图", files, "加建图", history, "运行库说明") == (
+        "可预览修改", changes, 42,
+    )
+    conn.assert_called_once_with("api.deepseek.com", timeout=180)
+    body = client.request.call_args.kwargs["body"]
+    assert b"dummy-credential" not in body
+    data = json.loads(body)
+    assert data["response_format"] == {"type": "json_object"}
+    assert data["max_tokens"] >= 8192
+    system, *turns, request = data["messages"]
+    assert system["role"] == "system" and "运行库说明" in system["content"]
+    assert "RFLYARM_OUTPUT" in system["content"] and "metrics.json" in system["content"]
+    assert turns == history[-6:] and request["role"] == "user"
+    assert json.loads(request["content"]) == dict(name="地图", files=files, instruction="加建图")
+
+
+@pytest.mark.parametrize("text", [
+    '{"reply":"x","steps":[]}', '{"reply":"x","files":null}',
+    '{"reply":"x","files":{"main.py":"a","main.py":"b"}}',
+    '{"reply":"x","files":{},"delete":["main.py"]}',
+])
+def test_project_chat_rejects_ambiguous_or_non_file_responses(conn, text):
+    choice = dict(message=dict(content=text), finish_reason="stop")
+    conn.return_value.getresponse.return_value.read.return_value = json.dumps(
+        dict(choices=[choice], usage=dict(total_tokens=42))
+    ).encode()
+    with pytest.raises(deepseek.ModelError, match="项目建议"):
+        deepseek.project_chat("node", {"main.py": ""}, "解释", [], "")
+
+
 @pytest.mark.parametrize("status", [302, 401, 402, 429, 500])
 def test_provider_errors_have_no_key_or_raw_body(conn, status):
     response = conn.return_value.getresponse.return_value

@@ -1,4 +1,4 @@
-"""Freeze the pre-refactor Humble application endpoints including local QoS depths."""
+"""Check Humble application endpoints including local QoS depths."""
 
 import json
 from pathlib import Path
@@ -76,6 +76,90 @@ def app_contract(bridge):
 
 def test_public_interface(bridge):
     assert app_contract(bridge) == json.loads(SNAPSHOT.read_text())
+
+
+def test_normal_feedback_uses_latest_sample_on_both_ends(bridge):
+    from rclpy.node import Node
+    from rclpy.qos import HistoryPolicy
+
+    from simulation.ros.task_client import RflyarmTaskClient
+
+    with (
+        patch.object(Node, "__init__", return_value=None),
+        patch.object(Node, "create_subscription") as subscribe,
+        patch.object(Node, "create_publisher") as publish,
+    ):
+        RflyarmTaskClient("depth_check")
+
+    feedback = {c.args[1]: c.args[3] for c in subscribe.call_args_list}
+    assert set(feedback) == {
+        "/clock", "/drone/pose", "/drone/velocity", "/joint_states",
+        "/arm/ee_pos", "/arm/ee_pos_world", "/task/states",
+    }
+    for qos in [*feedback.values(), *(c.args[2] for c in bridge.node.create_publisher.call_args_list)]:
+        assert qos.history == HistoryPolicy.KEEP_LAST
+        assert qos.depth == 1
+    commands = {c.args[1]: c.args[2] for c in publish.call_args_list}
+    inputs = {c.args[1]: c.args[3] for c in bridge.node.create_subscription.call_args_list}
+    assert set(commands) == {
+        "/drone/cmd_pose", "/arm/cmd_ee_pos", "/joint_command",
+        "/gripper/cmd_position", "/task/command",
+    }
+    assert set(inputs) == set(commands) | {"/drone/cmd_vel", "/arm/cmd_joint_vel"}
+    for topic, qos in inputs.items():
+        assert qos.history == HistoryPolicy.KEEP_LAST
+        assert qos.depth == (10 if topic == "/task/command" else 1)
+        if topic in commands:
+            assert commands[topic] == qos
+
+
+def test_gripper_has_independent_queue_and_combined_targets_stay_atomic(bridge):
+    from rclpy.node import Node
+    from sensor_msgs.msg import JointState
+    from std_msgs.msg import Float64
+    from simulation.ros.task_client import RflyarmTaskClient
+
+    pubs = {}
+
+    def publisher(_msg, topic, _qos):
+        pubs[topic] = Mock()
+        return pubs[topic]
+
+    with (
+        patch.object(Node, "__init__", return_value=None),
+        patch.object(Node, "create_subscription"),
+        patch.object(Node, "create_publisher", side_effect=publisher),
+    ):
+        client = RflyarmTaskClient("gripper_check")
+
+    client.joint_sequence = 11
+    assert client.publish_joint_targets({"arm_joint1": 0.15}) == 11
+    assert client.publish_gripper(-1.0) == 11
+    joint = pubs["/joint_command"].publish
+    grip = pubs["/gripper/cmd_position"].publish
+    joint.assert_called_once_with(JointState(name=["arm_joint1"], position=[0.15]))
+    grip.assert_called_once_with(Float64(data=-1.0))
+    bridge._gripper_command_callback(grip.call_args.args[0])
+    bridge.arm_motion.cancel.assert_not_called()
+    bridge.arm.set_named_targets.assert_not_called()
+    bridge.gripper.set_named_targets.assert_called_once_with(["gripper"], [pytest.approx(-np.pi / 6)])
+    client.publish_joint_targets({"gripper": 1.0})
+    grip.assert_called_with(Float64(data=1.0))
+    assert joint.call_count == 1
+    client.publish_joint_targets({"arm_joint1": 0.2, "gripper": -1.0})
+    both = joint.call_args.args[0]
+    assert both == JointState(name=["arm_joint1", "gripper"], position=[0.2, -1.0])
+    assert grip.call_count == 2
+    bridge._joint_command_callback(both)
+    bridge.arm.set_named_targets.assert_called_once_with(["arm_joint1"], [0.2])
+    bridge.arm_motion.cancel.assert_called_once()
+    assert bridge.gripper.set_named_targets.call_count == 2
+    for invalid in (1.1, -2.0, float("nan")):
+        with pytest.raises(ValueError):
+            client.publish_gripper(invalid)
+        bridge._gripper_command_callback(Float64(data=invalid))
+    assert grip.call_count == 2
+    assert bridge.gripper.set_named_targets.call_count == 2
 
 
 def test_state_timestamps_and_legacy_body_rates(bridge, monkeypatch):

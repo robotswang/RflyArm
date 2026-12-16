@@ -20,11 +20,6 @@ from ..schema import HAND_IMAGE_KEY, HEAD_IMAGE_KEY, validate_state
 # allowed only as an explicitly reported camera fallback for degraded peers.
 MAX_CAMERA_AGE_NS = 20_000_000
 MAX_PENDING_OBSERVATIONS = 32
-# Match the hover bridge's exact-timestamp history.  Deployment keeps only
-# the newest complete observation, but a larger DDS queue prevents a short
-# inference/GPU stall from dropping every stream at the same timestamp.
-SYNC_STATE_QUEUE_DEPTH = 128
-CAMERA_QUEUE_DEPTH = 32
 
 
 class DeploymentNode(Node):
@@ -33,7 +28,7 @@ class DeploymentNode(Node):
         self.hover_position = tuple(float(value) for value in hover_position)
         state_qos = QoSProfile(
             history=HistoryPolicy.KEEP_LAST,
-            depth=SYNC_STATE_QUEUE_DEPTH,
+            depth=DEFAULT_PUBLISH_CONFIG.synchronized_state_queue_depth,
             reliability=ReliabilityPolicy.RELIABLE,
             durability=DurabilityPolicy.VOLATILE,
         )
@@ -45,7 +40,7 @@ class DeploymentNode(Node):
         )
         camera_qos = QoSProfile(
             history=HistoryPolicy.KEEP_LAST,
-            depth=CAMERA_QUEUE_DEPTH,
+            depth=DEFAULT_PUBLISH_CONFIG.camera_queue_depth,
             reliability=ReliabilityPolicy.RELIABLE,
             durability=DurabilityPolicy.VOLATILE,
         )

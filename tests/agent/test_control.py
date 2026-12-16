@@ -54,7 +54,10 @@ def test_domain_must_be_private(monkeypatch, domain, local):
 
 
 @pytest.mark.parametrize(
-    "topic", [TOPICS.drone_command_pose, TOPICS.arm_command_joint_velocity, TOPICS.clock]
+    "topic", [
+        TOPICS.drone_command_pose, TOPICS.gripper_command,
+        TOPICS.drone_command_velocity, TOPICS.arm_command_joint_velocity, TOPICS.clock,
+    ]
 )
 def test_other_writer_blocks_commands(controller, topic):
     node = controller._node
@@ -151,6 +154,83 @@ def test_interruption_stops_subsequent_steps(controller, cancel_now, error):
         )
     controller._node.publish_gripper.assert_not_called()
     assert not controller._running.locked()
+
+
+@pytest.mark.parametrize("mode", ["position", "velocity"])
+def test_project_stop_brakes_until_fresh_stable_position_feedback(controller, mode):
+    controller.set_project_control(True)
+    controller._state.update(active=True, locked=False, position=[0.1, 0, 1],
+                             velocity=[0.3, 0, 0], mode=mode)
+    samples = iter([
+        (0.1, "braking", 0.04), (0.3, "braking", 0.01),
+        (0.4, "position", 0.03), (0.5, "position", 0.10),
+        (0.6, "position", 0.01), (0.7, "position", 0.01), (0.9, "position", 0.01),
+    ])
+    shutdown = threading.Event()
+
+    def advance(_timeout):
+        assert controller._running.locked() and controller._node.publish_brake.called
+        stamp, current_mode, speed = next(samples)
+        controller._state.update(sim_time_s=stamp, mode=current_mode, velocity=[speed, 0, 0])
+
+    shutdown.wait = advance
+    controller.brake_project(shutdown, Mock())
+    assert controller._state["sim_time_s"] == 0.9
+    assert controller._project and controller._running.locked()
+    controller.set_project_control(False)
+    assert not controller._running.locked()
+
+
+def test_project_brake_starts_without_waiting_for_process_exit(controller):
+    controller.set_project_control(True)
+    controller.request_project_brake()
+    controller._node.publish_brake.assert_not_called()
+    controller._state.update(active=True, locked=False)
+    controller.request_project_brake()
+    controller._node.publish_brake.assert_called_once_with()
+    controller.set_project_control(False)
+    controller.request_project_brake()
+    controller._node.publish_brake.assert_called_once_with()
+
+
+def test_brake_timeout_does_not_report_hover(controller, monkeypatch):
+    controller.set_project_control(True)
+    controller._state.update(active=True, locked=False, mode="velocity")
+    ticks = iter([0, 31])
+    monkeypatch.setattr(control, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
+    with pytest.raises(RuntimeError, match="未能确认"):
+        controller.brake_project(threading.Event(), Mock())
+
+
+def test_project_stop_does_not_move_a_locked_or_stopped_platform(controller):
+    controller.set_project_control(True)
+    shutdown = threading.Event()
+    controller.brake_project(shutdown, Mock())
+    controller._state.update(active=True, locked=False)
+    shutdown.set()
+    controller.brake_project(shutdown, Mock())
+    controller._node.publish_brake.assert_not_called()
+
+
+def test_project_stop_requires_live_feedback_and_unique_bridge(controller):
+    controller.set_project_control(True)
+    controller._state.update(active=True, locked=False)
+    controller._node.get_subscriptions_info_by_topic.return_value = []
+    with pytest.raises(RuntimeError, match="控制端点"):
+        controller.brake_project(threading.Event(), Mock())
+    controller._last_wall -= control._STALE_S + 1
+    with pytest.raises(RuntimeError, match="超时"):
+        controller.brake_project(threading.Event(), Mock())
+    controller._node.publish_brake.assert_not_called()
+
+
+def test_brake_publishes_zero_velocity_in_world_frame():
+    node = Mock()
+    control._Client.publish_brake(node)
+    msg, = node._brake.publish.call_args.args
+    assert msg.header.frame_id == control.FRAMES.map
+    for vector in (msg.twist.linear, msg.twist.angular):
+        assert (vector.x, vector.y, vector.z) == (0, 0, 0)
 
 
 def test_ground_wait_and_hover_require_different_feedback(controller):

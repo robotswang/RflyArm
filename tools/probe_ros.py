@@ -7,7 +7,7 @@ from collections import defaultdict
 from pathlib import Path
 
 import rclpy
-from rclpy.qos import ReliabilityPolicy, qos_profile_sensor_data
+from rclpy.qos import QoSProfile, ReliabilityPolicy
 from rosidl_runtime_py.utilities import get_message
 
 
@@ -52,9 +52,11 @@ def observe(node, seconds, timeout):
                 reliable = all(
                     p.qos_profile.reliability == ReliabilityPolicy.RELIABLE for p in publishers
                 )
-                node.create_subscription(
-                    get_message(types[0]), topic, sample, 10 if reliable else qos_profile_sensor_data
+                qos = QoSProfile(
+                    depth=1,
+                    reliability=ReliabilityPolicy.RELIABLE if reliable else ReliabilityPolicy.BEST_EFFORT,
                 )
+                node.create_subscription(get_message(types[0]), topic, sample, qos)
                 subscriptions.add(topic)
             if len(stamps["/drone/pose"]) >= 40:
                 begin = time.monotonic()

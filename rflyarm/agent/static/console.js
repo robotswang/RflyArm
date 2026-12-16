@@ -1,7 +1,12 @@
 import { attachPrediction } from './prediction.mjs';
+import { attachWorkspace, askInline } from './workspace.mjs';
 const $ = selector => document.querySelector(selector);
 const all = selector => document.querySelectorAll(selector);
-const input = $('textarea');
+const input = $('#assistantInput'), dialogueInput = $('#dialogueInput');
+let dialogue = false;
+const activeInput = () => dialogue ? dialogueInput : input;
+const messagesForMode = () => (dialogue ? state?.dialogue : state?.messages) ?? [];
+const busyForMode = () => dialogue ? (state?.dialogue_busy ? 'dialogue' : '') : state?.busy;
 const frame = $('#frame');
 const pane = $('#conversation');
 if (location.hash.length > 1) {
@@ -32,7 +37,7 @@ async function api(action, body) {
     headers: {Authorization:'Bearer ' + token, 'Content-Type':'application/json'},
     method: body ? 'POST' : 'GET',
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(5000),
+    signal: AbortSignal.timeout(({project_chat:220000,suggest_code:65000,artifact:30000})[action] ?? 5000),
   });
   if (res.status === 403) throw Error('请使用启动终端中带会话令牌的完整链接打开控制台。');
   if (!res.ok) {
@@ -40,7 +45,7 @@ async function api(action, body) {
     throw Error(err.error || '请求未成功，请刷新状态后重试。');
   }
   if (res.status === 204) return null;
-  return action === 'frame' ? res.blob() : res.json();
+  return action === 'frame' || action === 'artifact' ? res.blob() : res.json();
 }
 async function action(name, body={}) {
   if (posting && name !== 'stop') return false;
@@ -61,8 +66,9 @@ async function action(name, body={}) {
 }
 function updateInput() {
   prediction.refresh();
-  $('#send').disabled = !state || !input.value.trim() || posting || Boolean(state.busy);
-  $('#reset').disabled = !state || posting || Boolean(state.busy) || !state.messages.length;
+  const locked = !state || posting || Boolean(busyForMode());
+  $('#send').disabled = locked || !activeInput().value.trim();
+  $('#reset').disabled = locked || !messagesForMode().length;
 }
 function updateFrame(visible) {
   frame.hidden = !visible;
@@ -147,6 +153,7 @@ function stepText(step) {
 function planBlock(steps, pending, executing) {
   const box = node('div', null, 'plan');
   box.append(node('strong',pending ? '待确认的实验计划' : executing ? '执行中的实验计划' : '实验计划'));
+  if (pending?.experiment) box.append(node('div','实验目录 · '+pending.experiment));
   steps.forEach((step, i) => {
     const line = node('div',null,'step');
     line.append(node('b',i+1), node('span',stepText(step)));
@@ -156,7 +163,11 @@ function planBlock(steps, pending, executing) {
     const buttons = node('div',null,'actions');
     for (const [label,name,cls] of [['确认执行','confirm','primary'],['取消','discard','secondary']]) {
       const button = node('button',label,cls);
+      button.disabled = Boolean(state?.busy);
       button.onclick = async () => {
+        if (name === 'confirm' && workspace.dirty(pending.experiment)) {
+          return alertUser('此实验还有未保存的修改，请打开实验目录重新预览。');
+        }
         button.disabled = true;
         if (await action(name,{id:pending.id})) {
           if (name === 'confirm') selectTab('logs');
@@ -164,27 +175,57 @@ function planBlock(steps, pending, executing) {
       };
       buttons.append(button);
     }
+    if (!pending.experiment) {
+      const save = node('button','存为实验');
+      save.id = 'importPlan';
+      save.onclick = () => workspace.open({steps});
+      buttons.append(save);
+    }
     box.append(buttons);
   }
   return box;
 }
-function conversation(s) {
-  $('#welcome').hidden = s.messages.length > 0;
+function conversation() {
+  const messages = messagesForMode();
+  const busy = busyForMode(), pending = dialogue ? null : state?.pending;
+  const key = JSON.stringify([dialogue, messages, busy, pending]);
+  if (key === previousChat) return;
+  $('#welcome').hidden = messages.length > 0;
   const fragment = document.createDocumentFragment();
-  for (const [i,m] of s.messages.entries()) {
+  for (const [i,m] of messages.entries()) {
     const el = node('div',m.content,m.role);
-    const last = i === s.messages.length-1;
-    if (m.role === 'result') {
+    const last = i === messages.length-1;
+    if (!dialogue && m.role === 'result') {
       el.replaceChildren(node('strong','✓ '+m.content), metricGrid(m.metrics));
     }
     fragment.append(el);
-    if (m.steps?.length) fragment.append(planBlock(m.steps, last && s.pending, last && s.busy === 'executing'));
+    if (!dialogue && m.steps?.length) fragment.append(planBlock(m.steps, last && pending, last && busy === 'executing'));
   }
-  if (s.busy) fragment.append(node('div',s.busy === 'planning' ? 'DeepSeek Flash 正在分析…' : '实验执行中，进度见运行日志…','notice'));
+  if (busy) {
+    const notices = {planning:'DeepSeek Flash 正在分析…',dialogue:'DeepSeek Flash 正在回复…',
+      executing:'实验执行中，进度见运行日志…',project:'ROS 2 项目运行中，进度见运行日志…'};
+    fragment.append(node('div',notices[busy],'notice'));
+  }
   $('#messages').replaceChildren(fragment);
   pane.scrollTop = pane.scrollHeight;
-  $('.model').title = '本次会话累计 '+s.tokens+' tokens';
+  $('.model').title = '本次会话累计 '+(state?.tokens ?? 0)+' tokens';
+  previousChat = key;
 }
+function selectMode(plain) {
+  if (plain === dialogue) return;
+  dialogue = plain;
+  $('#chatMode').setAttribute('aria-pressed', !plain);
+  $('#dialogueMode').setAttribute('aria-pressed', plain);
+  input.disabled = $('#assistantDraft').hidden = $('#assistantIntro').hidden = plain;
+  dialogueInput.disabled = dialogueInput.hidden = $('#dialogueIntro').hidden = !plain;
+  $('#actionHint').hidden = $('#tabHint').hidden = plain;
+  $('#dialogueHint').hidden = !plain;
+  if (live) alertUser('');
+  conversation();
+  updateInput();
+}
+$('#chatMode').onclick = () => selectMode(false);
+$('#dialogueMode').onclick = () => selectMode(true);
 function logs(items) {
   const output = $('#logs');
   const follow = output.scrollHeight-output.scrollTop-output.clientHeight < 28;
@@ -207,16 +248,15 @@ async function refresh() {
     if (!live) alertUser('');
     live = true;
     status(s);
-    const chat = JSON.stringify([s.messages, s.busy, s.pending]);
+    workspace.update(s);
     const events = JSON.stringify(s.logs);
     const metrics = JSON.stringify(s.result);
-    if (chat !== previousChat) conversation(s);
+    conversation();
     if (events !== previousLogs) logs(s.logs);
     if (metrics !== previousMetrics) {
       $('#result').replaceChildren(s.result ? metricGrid(s.result) : node('p','完成一次实验后，在这里查看测量结果。'));
     }
     input.placeholder = s.pending ? '发送新要求会撤销当前计划…' : '输入实验要求，或询问仿真状态…';
-    previousChat = chat;
     previousLogs = events;
     previousMetrics = metrics;
     updateInput();
@@ -225,6 +265,7 @@ async function refresh() {
     state = undefined;
     live = false;
     status({feedback:{},phase:'off'});
+    workspace.update(null);
     $('#power').disabled = true;
     $('#loading span').textContent = '本地服务未连接';
     alertUser(err.message.includes('令牌') ? err.message : '本地服务连接中断，正在重连…',true);
@@ -255,8 +296,13 @@ $('#power').onclick = async () => {
   const start = state.phase === 'off';
   if (await action(start ? 'start' : 'stop')) selectTab('status');
 };
-$('#reset').onclick = () => {
-  if (confirm('清空本次对话、待确认的计划和最近实验结果？仿真状态会保留。')) action('clear');
+$('#reset').onclick = async () => {
+  const plain = dialogue;
+  const ok = await askInline($('#chatConfirm'),
+    plain ? '清空纯对话记录？' : '清空实验助手记录？',
+    plain ? '实验助手的对话和计划会保留。' : '将清空对话、待确认计划和最近的实验结果。仿真状态会保留。',
+    '确认清空');
+  if (ok && plain === dialogue && !$('#reset').disabled) action(plain ? 'clear_dialogue' : 'clear');
 };
 $('#expandView').onclick = async () => {
   try {
@@ -270,16 +316,19 @@ $('#export').onclick = () => {
   if (!state) return;
   const value = {status:state.feedback, logs:state.logs, result:state.result}[tab];
   if (!value) return alertUser('暂时没有可导出的实验结果');
-  const url = URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));
+  download(value,'rflyarm-'+tab+'-'+Date.now()+'.json');
+};
+function download(value, filename) {
+  const url = URL.createObjectURL(value instanceof Blob ? value : new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));
   const a = node('a');
-  a.download = 'rflyarm-'+tab+'-'+Date.now()+'.json';
+  a.download = filename;
   a.href = url;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url),1000);
-};
-input.oninput = updateInput;
-input.onkeydown = event => {
-  if (prediction.handleKey(event)) return;
+}
+input.oninput = dialogueInput.oninput = updateInput;
+input.onkeydown = dialogueInput.onkeydown = event => {
+  if (dialogue ? event.isComposing || event.keyCode === 229 : prediction.handleKey(event)) return;
   if (event.key === 'Enter' && !event.shiftKey) {
     event.preventDefault();
     if (!$('#send').disabled) $('#composer').requestSubmit();
@@ -287,9 +336,22 @@ input.onkeydown = event => {
 };
 $('#composer').onsubmit = async event => {
   event.preventDefault();
-  const text = input.value;
-  if (text.trim() && await action('chat',{text}) && input.value === text) input.value = '';
+  const field = activeInput(), text = field.value;
+  // Explicit directory commands stay local, including errors such as a duplicate name.
+  const create = !dialogue && /^\/?新建(实验|项目)(?:目录)?(?:\s+|[：:]\s*)(\S+)$/u.exec(text.trim());
+  if (create) {
+    const created = await workspace.open({name:create[2],template:create[1] === '项目' ? 'ros2' : 'action'});
+    if (created && field.value === text) field.value = '';
+  } else if (text.trim() && await action(dialogue ? 'dialogue' : 'chat',{text}) && field.value === text) {
+    field.value = '';
+  }
   updateInput();
 };
+const workspace = attachWorkspace({api,refresh,selectTab,node,metricGrid,download,alertUser,
+  showPlan() {
+    selectMode(false);
+    pane.scrollTop = pane.scrollHeight;
+  }
+});
 poll();
 preview();

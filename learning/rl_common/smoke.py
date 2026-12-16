@@ -1,4 +1,4 @@
-"""Bounded Isaac Lab checks, without training, checkpoint loading or policy export.
+"""Bounded Isaac Lab checks, with optional read-only PPO replay and throughput benchmarking.
 
 From the repository root, use Isaac Lab's Python:
     python -m learning.rl_common.smoke --task Isaac-RFlyArm-BulbRemoval-v0 --viz none
@@ -99,14 +99,37 @@ def benchmark(env, *, steps: int, num_envs: int):
             )
 
 
+def check_checkpoint(env, agent_cfg, checkpoint, *, steps):
+    """Read legacy PPO tensor state only, without loading an optimizer or exporting models."""
+    import torch
+    from isaaclab_rl.entrypoints.backends.runner_rsl_rl import create_rsl_rl_runner, wrap_rsl_rl_env
+
+    vec = wrap_rsl_rl_env(env, agent_cfg)
+    runner = create_rsl_rl_runner(vec, agent_cfg, inference=True)
+    data = torch.load(checkpoint, weights_only=True, map_location="cpu")
+    runner.alg.load(data, {"actor": True, "critic": True}, strict=True)
+    policy = runner.get_inference_policy(device=vec.device)
+    obs = vec.get_observations()
+    total = 0.0
+    resets = 0
+    with torch.inference_mode():
+        for step in range(steps):
+            actions = policy(obs)
+            if actions.shape != (vec.num_envs, 6) or not torch.isfinite(actions).all():
+                raise RuntimeError(f"Invalid policy action at step {step}")
+            obs, reward, done, _ = vec.step(actions)
+            if not torch.isfinite(reward).all() or not torch.isfinite(obs["policy"]).all():
+                raise RuntimeError(f"Non-finite replay state at step {step}")
+            policy.reset(done)
+            total += reward.sum().item()
+            resets += done.sum().item()
+    print(f"REPLAY {checkpoint.name}: {steps} steps, total reward={total:.6g}, resets={resets}", flush=True)
+
+
 def main():
     import gymnasium as gym
-    from isaaclab_tasks.utils import (
-        add_launcher_args,
-        launch_simulation,
-        resolve_task_config,
-        setup_preset_cli,
-    )
+    from isaaclab.app import add_launcher_args, launch_simulation
+    from isaaclab_tasks.utils import resolve_task_config, setup_preset_cli
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--task", choices=TASKS, required=True)
@@ -120,19 +143,23 @@ def main():
         action="store_true",
         help="Also time a separate warm rollout without per-step host checks",
     )
+    parser.add_argument("--checkpoint", type=Path, help="Strictly load PPO actor and critic and replay without export")
     add_launcher_args(parser)
     args, remaining = setup_preset_cli(parser)
     if args.num_envs < 1 or args.steps < 2:
         parser.error("Require --num_envs >= 1 and --steps >= 2")
-    sys.argv = [sys.argv[0], *remaining]
     profile = TASKS[args.task]
     profile.register()
-    cfg, _ = resolve_task_config(args.task, "")
+    agent_entry = "rsl_rl_cfg_entry_point" if args.checkpoint else None
+    cfg, agent_cfg = resolve_task_config(args.task, agent_entry, overrides=remaining)
+    cfg.scene.num_envs = args.num_envs
+    cfg.seed = 42
     with launch_simulation(cfg, args):
-        cfg.scene.num_envs = args.num_envs
-        cfg.seed = 42
-        if args.device is not None:
-            cfg.sim.device = args.device
+        if agent_cfg is not None:
+            from isaaclab_rl.entrypoints.backends.runner_rsl_rl import configure_rsl_rl_env_cfg
+
+            agent_cfg.device = cfg.sim.device
+            configure_rsl_rl_env_cfg(cfg, agent_cfg, inference=True)
         env = gym.make(args.task, cfg=cfg)
         try:
             check_steps(
@@ -144,6 +171,8 @@ def main():
             )
             if args.benchmark:
                 benchmark(env, steps=args.steps, num_envs=args.num_envs)
+            if args.checkpoint:
+                check_checkpoint(env, agent_cfg, args.checkpoint, steps=args.steps)
             print(
                 f"PASS {args.task}: {args.num_envs} envs, {args.steps} steps, "
                 f"{profile.observation_dim} observations",

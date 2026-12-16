@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 
-import run_simulation
+from simulation import run_simulation
 
 
 def test_visualizer_defaults_to_kit(monkeypatch) -> None:

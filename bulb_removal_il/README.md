@@ -73,7 +73,7 @@ conda run -n lerobot lerobot-train \
 
 ```bash
 cd ~/RflyArm
-./remove_bulb.py --fixed
+python run.py task remove-bulb --fixed
 ```
 
 终端 2：

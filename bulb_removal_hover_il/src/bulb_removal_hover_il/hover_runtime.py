@@ -8,6 +8,7 @@ import os
 
 from simulation.engine.profile import FlightTuning, RuntimeProfile
 from simulation.engine.runtime import launch, run_scene
+from simulation.ros.contract import DEFAULT_PUBLISH_CONFIG
 from bulb_removal_hover_il.hover_control import (
     HOVER_PLATFORM_NOMINAL_POSITION,
     HoverArmSpeedConfig,
@@ -22,12 +23,6 @@ HOVER_VELOCITY_GAINS = (4.0, 4.0, 5.0)
 HOVER_MAX_UPWARD_ACCELERATION_M_S2 = 4.5
 HOVER_MAX_DOWNWARD_ACCELERATION_M_S2 = 3.5
 HOVER_MAX_YAW_TORQUE_N_M = 1.0
-# The hover IL recorder synchronizes five streams by exact simulation stamp.
-# Keep enough DDS history to absorb a brief image-copy or Python callback
-# stall without dropping a source frame.  The fixed-platform runtime keeps
-# the shared defaults by leaving these bridge arguments unset.
-HOVER_SYNC_STATE_QUEUE_DEPTH = 128
-HOVER_CAMERA_QUEUE_DEPTH = 32
 # Camera sensor timestamps are float32 internally in Isaac Lab.  Accumulating
 # a 20 ms period there eventually slips to a 24 ms update (after a few seconds),
 # which cannot satisfy the recorder's exact 50 Hz source-clock contract.  Hover
@@ -111,8 +106,8 @@ def _profile(
         cameras=True,
         camera_markers=False,
         camera_update_period_s=HOVER_CAMERA_UPDATE_PERIOD_S,
-        synchronized_state_queue_depth=HOVER_SYNC_STATE_QUEUE_DEPTH,
-        camera_queue_depth=HOVER_CAMERA_QUEUE_DEPTH,
+        synchronized_state_queue_depth=DEFAULT_PUBLISH_CONFIG.synchronized_state_queue_depth,
+        camera_queue_depth=DEFAULT_PUBLISH_CONFIG.camera_queue_depth,
         camera_reliability="reliable",
         lidar=False,
     )

@@ -37,5 +37,5 @@ def spawn_ceiling_bulb(
 ):
     """Spawn the socket/bulb asset and author its passive screw articulation."""
     return shared.spawn_ceiling_bulb(
-        prim_path, cfg, translation, orientation, free_flight=False, **kwargs
+        prim_path, cfg, translation, orientation, **kwargs
     )

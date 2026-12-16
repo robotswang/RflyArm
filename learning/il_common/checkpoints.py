@@ -7,9 +7,12 @@ machine to attach portable metadata before copying a pretrained_model folder.
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterator
+from contextlib import contextmanager
 import hashlib
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from .contract import ACTION_KEY, ACTION_NAMES, DATASET_FPS, STATE_KEY
 
@@ -44,6 +47,29 @@ def _read(path: Path) -> dict:
     if not isinstance(data, dict):
         raise ValueError(f"expected JSON object: {path}")
     return data
+
+
+@contextmanager
+def policy_config_directory(checkpoint: Path) -> Iterator[Path]:
+    """Supply LeRobot with a typed ACT configuration without editing the checkpoint."""
+    config = _read(checkpoint / "config.json")
+    if "type" in config:
+        yield checkpoint
+        return
+
+    # Some LeRobot 0.6.1 saves omit the top-level discriminator but retain
+    # the full typed policy in train_config.json. Require every field to agree.
+    policy = _read(checkpoint / TRAIN_CONFIG).get("policy")
+    if not config or policy != {**config, "type": "act"}:
+        raise ValueError(
+            f"Missing policy type in {checkpoint / 'config.json'} without a matching "
+            "ACT policy in train_config.json"
+        )
+
+    with TemporaryDirectory(prefix="rflyarm-act-") as directory:
+        path = Path(directory)
+        (path / "config.json").write_text(json.dumps(policy), encoding="utf-8")
+        yield path
 
 
 def _training_metadata(checkpoint: Path) -> dict:

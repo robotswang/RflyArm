@@ -22,7 +22,7 @@ from bulb_removal_il.inference import server as fixed
 from bulb_removal_hover_il import ipc as hover_ipc
 from bulb_removal_hover_il.inference import server as hover
 from bulb_removal_hover_il.ros_observation import TimestampFrameJoiner, build_state
-from learning.il_common.checkpoints import export_contract
+from learning.il_common.checkpoints import export_contract, policy_config_directory
 from learning.il_common.contract import ACTION_NAMES, IMAGE_KEYS, STATE_KEY
 
 
@@ -184,3 +184,41 @@ def test_failed_act_startup_stops_server_before_ros_launch(tmp_path, monkeypatch
         )
     assert started == [["model"]]
     assert cleaned[0] is None and cleaned[1].poll() == 1
+
+
+def test_typed_policy_uses_original_directory_without_training_metadata(tmp_path):
+    (tmp_path / "config.json").write_text('{"type": "act"}')
+    with policy_config_directory(tmp_path) as source:
+        assert source == tmp_path
+
+
+def test_missing_type_uses_matching_training_policy_only_during_config_load(tmp_path):
+    config = {"chunk_size": 100, "input_features": {"state": {"shape": [6]}}}
+    policy = {"type": "act", **config}
+    original = json.dumps(config)
+    (tmp_path / "config.json").write_text(original)
+    (tmp_path / "train_config.json").write_text(json.dumps({"policy": policy}))
+    with policy_config_directory(tmp_path) as source:
+        assert source != tmp_path
+        assert json.loads((source / "config.json").read_text()) == policy
+    assert not source.exists()
+    assert (tmp_path / "config.json").read_text() == original
+
+
+@pytest.mark.parametrize(
+    "policy",
+    [
+        None,
+        {"chunk_size": 100},
+        {"type": "diffusion", "chunk_size": 100},
+        {"type": "act", "chunk_size": 50},
+        {"type": "act", "chunk_size": 100, "n_obs_steps": 2},
+    ],
+)
+def test_missing_type_rejects_unverified_or_mismatched_policy(tmp_path, policy):
+    (tmp_path / "config.json").write_text('{"chunk_size": 100}')
+    if policy is not None:
+        (tmp_path / "train_config.json").write_text(json.dumps({"policy": policy}))
+    with pytest.raises(ValueError, match="train_config.json"):
+        with policy_config_directory(tmp_path):
+            pytest.fail("unverified configuration reached policy loader")

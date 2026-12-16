@@ -6,12 +6,13 @@ from simulation.config import RENDER_INTERVAL
 
 
 def run_loop(
-    app, sim, scene, *, dt, vehicle, ros, cameras, markers, rotors, lidar=None, lidar_tf=None, observer=None
+    app, sim, scene, *, dt, vehicle, ros, cameras, markers, rotors, lidar=None, lidar_tf=None, observer=None,
+    stop_requested=None,
 ):
     """Issue commands before each physics step, then publish the resulting state."""
 
     step = 0
-    while app.is_running():
+    while app.is_running() and not (stop_requested and stop_requested()):
         ros.process_commands()
         ros.process_task_commands()
         ros.update_arm_trajectory(dt)

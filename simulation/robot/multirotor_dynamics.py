@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import torch
 
-from isaaclab_contrib.actuators import Thruster, ThrusterCfg
+from isaaclab.utils import instantiate
+from isaaclab_contrib.actuators import ThrusterCfg
 from isaaclab_contrib.utils.types import MultiRotorActions
 
 from simulation.robot.spec import (
@@ -50,8 +51,8 @@ class MultirotorDynamics:
             max_thrust_rate=100000.0,
             thruster_names_expr=ROTOR_NAMES,
         )
-        self.thruster = Thruster(
-            cfg=cfg,
+        self.thruster = instantiate(
+            cfg,
             thruster_names=ROTOR_NAMES,
             thruster_ids=slice(None),
             num_envs=robot.num_instances,

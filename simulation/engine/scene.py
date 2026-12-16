@@ -6,6 +6,20 @@ from simulation.config import DEVICE, PHYSICS_DT, RENDER_INTERVAL, VIEW_EYE, VIE
 from simulation.engine.profile import RuntimeProfile
 
 
+def simulation_config(device: str = DEVICE):
+    """Pin Isaac Sim PhysX even when all visualizers and sensors are off."""
+
+    from isaaclab.sim import SimulationCfg
+    from isaaclab_isaacsim.physics import PhysxCfg
+
+    return SimulationCfg(
+        physics=PhysxCfg(),
+        dt=PHYSICS_DT,
+        render_interval=RENDER_INTERVAL,
+        device=device,
+    )
+
+
 def reset_joints(robot) -> None:
     """Explicitly apply the authored joint defaults, including the open gripper."""
 
@@ -13,7 +27,7 @@ def reset_joints(robot) -> None:
     vel = robot.data.default_joint_vel
     pos = getattr(pos, "torch", pos).clone()
     vel = getattr(vel, "torch", vel).clone()
-    robot.write_joint_state_to_sim_index(position=pos, velocity=vel)
+    robot.write_joint_state_to_sim_mask(position=pos, velocity=vel)
     robot.set_joint_position_target_index(target=pos)
     robot.set_joint_velocity_target_index(target=vel)
 
@@ -31,20 +45,18 @@ def reset_root(robot, pose: tuple[float, ...]) -> None:
 def build_scene(profile: RuntimeProfile):
     """Create Isaac objects only once Kit has initialized its extensions."""
 
-    from isaaclab.scene import InteractiveScene
-    from isaaclab.sim import SimulationCfg, SimulationContext
+    from isaaclab.sim import SimulationContext
+    from isaaclab.utils import instantiate
 
     from simulation.world.ceiling_bulb import CeilingBulbMechanism, define_ceiling_bulb_joint
     from simulation.world.scene_config import RflyarmSceneCfg
     from simulation.world.stage_setup import compose_scene_layout
 
-    sim = SimulationContext(
-        SimulationCfg(
-            dt=PHYSICS_DT,
-            render_interval=RENDER_INTERVAL,
-            device=DEVICE,
-        )
-    )
+    # run_kit creates this singleton inside launch_simulation. Direct callers
+    # which initialize Kit themselves can still assemble the same scene.
+    sim = SimulationContext.instance()
+    if sim is None:
+        sim = SimulationContext(simulation_config())
     compose_scene_layout(sim.stage, arm_max_joint_velocity_rad_s=profile.arm_physics_speed_rad_s)
     sim.set_camera_view(eye=VIEW_EYE, target=VIEW_TARGET)
     cfg = RflyarmSceneCfg(num_envs=1, env_spacing=0.0)
@@ -53,10 +65,9 @@ def build_scene(profile: RuntimeProfile):
         print("[Rflyarm] RGB-D cameras disabled for this launch")
     elif profile.force_camera_update:
         cfg.lazy_sensor_update = True
-    scene = InteractiveScene(cfg)
     if profile.cameras and profile.camera_update_period_s is not None:
-        for name in ("hand_camera", "head_camera"):
-            scene[name].cfg.update_period = profile.camera_update_period_s
+        cfg.hand_camera.update_period = cfg.head_camera.update_period = profile.camera_update_period_s
+    scene = instantiate(cfg)
     bulb_joint = define_ceiling_bulb_joint(sim.stage)
     sim.reset()
     scene.update(0.0)

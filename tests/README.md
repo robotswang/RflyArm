@@ -6,17 +6,39 @@
 
 ```bash
 source /opt/ros/humble/setup.bash
-./rfly doctor
-./rfly test -q
-./rfly test -q tests/unit tests/regression
+python run.py doctor
+python run.py test -q
+python run.py test -q tests/unit tests/regression
+node --test tests/agent/*.mjs
 ```
 
-[接口快照](regression/ros_contract.json) 保存重构前 rclpy 桥创建的消息类型、队列深度、可靠性、持久性、话题、坐标系和发布周期。测试借助真实消息类型和模拟的节点检查，测试过程不向外部图发布。
+若用户安装的 NumPy 与系统 OpenCV 版本不兼容，激光建图测试可能跳过。可单独使用项目运行器的系统 Python 环境复测这两项，关闭用户包。
+
+```bash
+/usr/bin/python3 -Bs -m pytest -q tests/agent/test_laser_slam.py
+```
+
+系统 Python 不加载 Isaac Lab，会跳过需要它的场景和动力学测试。使用 Isaac Lab 3.1.0 的 Python 3.12 和 Isaac Sim 6.2.0 内置的 Humble 库运行全部测试，测试依赖装入临时目录。
+
+```bash
+(
+    lab="${ISAACLAB_PATH:-$(dirname "$PWD")/IsaacLab}"
+    sim="$lab/.venv/lib/python3.12/site-packages/isaacsim"
+    ros="$sim/exts/isaacsim.ros2.core/humble"
+    deps=$(mktemp -d)
+    uv pip install --python "$lab/.venv/bin/python" --target "$deps" pytest==9.2.0
+    export ISAACSIM_PATH="$sim" ROS_DISTRO=humble RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+    export PYTHONPATH="$deps:$ros/rclpy" LD_LIBRARY_PATH="$ros/lib" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
+    "$lab/.venv/bin/python" -m pytest -q
+)
+```
+
+[接口快照](regression/ros_contract.json) 保存当前 rclpy 桥创建的消息类型、队列深度、可靠性、持久性、话题、坐标系和发布周期。测试借助真实消息类型和模拟的节点检查，测试过程不向外部图发布。
 
 ## P3 至 P4　场景和真实 ROS 2 控制
 
 ```bash
-./rfly test -q tests/engine tests/regression
+python run.py test -q tests/engine tests/regression
 env -u DISPLAY -u WAYLAND_DISPLAY python3 tools/check_flight.py
 ```
 
@@ -27,7 +49,7 @@ env -u DISPLAY -u WAYLAND_DISPLAY python3 tools/check_flight.py
 ```bash
 # 终端一
 export ROS_DOMAIN_ID=154 ROS_LOCALHOST_ONLY=1
-env -u DISPLAY -u WAYLAND_DISPLAY ./rfly sim --viz none
+env -u DISPLAY -u WAYLAND_DISPLAY python run.py sim --viz none
 ```
 
 ```bash
@@ -37,12 +59,12 @@ export ROS_DOMAIN_ID=154 ROS_LOCALHOST_ONLY=1 RMW_IMPLEMENTATION=rmw_fastrtps_cp
 python3 tools/probe_ros.py --seconds 16 --baseline tests/regression/standard_graph.json
 ```
 
-[实测图快照](regression/standard_graph.json) 包含默认应用的 19 个发布端点和 6 个订阅端点，含原生 RTX 点云与 TF，不含 ROS 内建的日志和参数事件。探针检查真实端点及收到的帧名，列出仿真时间戳步长、同步数、点云到最近 TF 的偏差和实时率。相机或雷达关闭时、悬停采集场景下，省略 `--baseline` 使用对应配置测量。
+[实测图快照](regression/standard_graph.json) 包含默认应用的 19 个发布端点和 7 个订阅端点，含原生 RTX 点云与 TF，不含 ROS 内建的日志和参数事件。探针检查真实端点及收到的帧名，列出仿真时间戳步长、同步数、点云到最近 TF 的偏差和实时率。相机或雷达关闭时、悬停采集场景下，省略 `--baseline` 使用对应配置测量。
 
 ## P5　任务与 IL
 
 ```bash
-./rfly test -q tests/il bulb_removal_il/tests bulb_removal_hover_il/tests
+python run.py test -q tests/il bulb_removal_il/tests bulb_removal_hover_il/tests
 ```
 
 以下两条命令分别在新仿真中做一次固定和悬停示教。先停止其他仿真，使用空闲的本地域。完成标记写入临时目录，不启动数据集写入服务。

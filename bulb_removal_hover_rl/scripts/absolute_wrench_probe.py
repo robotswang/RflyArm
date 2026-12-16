@@ -13,7 +13,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 import math
-import sys
 
 import gymnasium as gym
 import torch
@@ -24,12 +23,8 @@ import isaaclab_tasks  # noqa: F401
 with contextlib.suppress(ImportError):
     import isaaclab_tasks_experimental  # noqa: F401
 from isaaclab.utils.math import matrix_from_quat
-from isaaclab_tasks.utils import (
-    add_launcher_args,
-    launch_simulation,
-    resolve_task_config,
-    setup_preset_cli,
-)
+from isaaclab.app import add_launcher_args, launch_simulation
+from isaaclab_tasks.utils import resolve_task_config, setup_preset_cli
 
 import bulb_removal_hover_rl.tasks  # noqa: F401, E402
 
@@ -70,7 +65,6 @@ parser.add_argument(
 )
 add_launcher_args(parser)
 args_cli, hydra_args = setup_preset_cli(parser)
-sys.argv = [sys.argv[0]] + hydra_args
 
 
 EXPECTED_ACTION_TERMS = ("flight_controller", "arm", "gripper")
@@ -444,7 +438,7 @@ def main() -> None:
         raise ValueError("arm_step_time_s must be finite and non-negative")
 
     torch.manual_seed(42)
-    env_cfg, _ = resolve_task_config(args_cli.task, "")
+    env_cfg, _ = resolve_task_config(args_cli.task, None, overrides=hydra_args)
     with launch_simulation(env_cfg, args_cli):
         env_cfg.scene.num_envs = args_cli.num_envs
         if args_cli.device is not None:

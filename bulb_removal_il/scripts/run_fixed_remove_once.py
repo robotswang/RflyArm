@@ -3,7 +3,7 @@
 
 This entrypoint owns the fixed-remove-once client logic locally.  It talks to
 the existing simulator through the public ROS 2 contract, but does not import
-the repository's top-level demonstration script.  The platform is initialized
+the bulb-removal demonstration script.  The platform is initialized
 at the ceiling pose by an environment variable inherited by ``run_simulation``
 and the arm performs one open/close/rotate stroke.  An IL caller may set
 ``RFLYARM_IL_COMPLETION_MARKER`` to receive an atomic JSON result after the

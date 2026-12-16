@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from simulation.ros.contract import FRAMES
+from simulation.ros.contract import DEFAULT_PUBLISH_CONFIG, FRAMES
 from simulation.sensors.lidar import LIDAR_FRAME, LIDAR_OFFSET_M, read_body_pose
 
 
@@ -27,7 +27,9 @@ class LidarTransforms:
         self.fabric_stage = usdrt.Usd.Stage.Attach(omni.usd.get_context().get_stage_id())
         self.robot, self.body_id = robot, body_id
         self.Time, self.TFMessage, self.TransformStamped = Time, TFMessage, TransformStamped
-        self.dynamic = node.create_publisher(TFMessage, "/tf", 10)
+        self.dynamic = node.create_publisher(
+            TFMessage, "/tf", DEFAULT_PUBLISH_CONFIG.state_queue_depth
+        )
         self.static = node.create_publisher(
             TFMessage,
             "/tf_static",

@@ -1,12 +1,13 @@
 {
   "config": {
     "camera_hz": 50.0,
-    "camera_queue_depth": 2,
+    "camera_queue_depth": 1,
     "clock_queue_depth": 1,
-    "command_queue_depth": 10,
+    "command_queue_depth": 1,
     "state_hz": 50.0,
     "state_queue_depth": 1,
-    "synchronized_state_queue_depth": 10,
+    "synchronized_state_queue_depth": 1,
+    "task_command_queue_depth": 10,
     "velocity_command_queue_depth": 1
   },
   "endpoints": {
@@ -26,7 +27,7 @@
     ],
     "pub /arm/joint_velocity": [
       "sensor_msgs/msg/JointState",
-      10,
+      1,
       "RELIABLE",
       "VOLATILE",
       "KEEP_LAST"
@@ -40,77 +41,77 @@
     ],
     "pub /drone/pose": [
       "geometry_msgs/msg/PoseStamped",
-      10,
+      1,
       "RELIABLE",
       "VOLATILE",
       "KEEP_LAST"
     ],
     "pub /drone/velocity": [
       "geometry_msgs/msg/TwistStamped",
-      10,
+      1,
       "RELIABLE",
       "VOLATILE",
       "KEEP_LAST"
     ],
     "pub /hand_camera/color/camera_info": [
       "sensor_msgs/msg/CameraInfo",
-      2,
+      1,
       "BEST_EFFORT",
       "VOLATILE",
       "KEEP_LAST"
     ],
     "pub /hand_camera/color/image_raw": [
       "sensor_msgs/msg/Image",
-      2,
+      1,
       "BEST_EFFORT",
       "VOLATILE",
       "KEEP_LAST"
     ],
     "pub /hand_camera/depth/camera_info": [
       "sensor_msgs/msg/CameraInfo",
-      2,
+      1,
       "BEST_EFFORT",
       "VOLATILE",
       "KEEP_LAST"
     ],
     "pub /hand_camera/depth/image_raw": [
       "sensor_msgs/msg/Image",
-      2,
+      1,
       "BEST_EFFORT",
       "VOLATILE",
       "KEEP_LAST"
     ],
     "pub /head_camera/color/camera_info": [
       "sensor_msgs/msg/CameraInfo",
-      2,
+      1,
       "BEST_EFFORT",
       "VOLATILE",
       "KEEP_LAST"
     ],
     "pub /head_camera/color/image_raw": [
       "sensor_msgs/msg/Image",
-      2,
+      1,
       "BEST_EFFORT",
       "VOLATILE",
       "KEEP_LAST"
     ],
     "pub /head_camera/depth/camera_info": [
       "sensor_msgs/msg/CameraInfo",
-      2,
+      1,
       "BEST_EFFORT",
       "VOLATILE",
       "KEEP_LAST"
     ],
     "pub /head_camera/depth/image_raw": [
       "sensor_msgs/msg/Image",
-      2,
+      1,
       "BEST_EFFORT",
       "VOLATILE",
       "KEEP_LAST"
     ],
     "pub /joint_states": [
       "sensor_msgs/msg/JointState",
-      10,
+      1,
       "RELIABLE",
       "VOLATILE",
       "KEEP_LAST"
@@ -124,7 +125,7 @@
     ],
     "sub /arm/cmd_ee_pos": [
       "std_msgs/msg/Float64MultiArray",
-      10,
+      1,
       "RELIABLE",
       "VOLATILE",
       "KEEP_LAST"
@@ -138,7 +139,7 @@
     ],
     "sub /drone/cmd_pose": [
       "geometry_msgs/msg/PoseStamped",
-      10,
+      1,
       "RELIABLE",
       "VOLATILE",
       "KEEP_LAST"
@@ -150,9 +151,16 @@
       "VOLATILE",
       "KEEP_LAST"
     ],
+    "sub /gripper/cmd_position": [
+      "std_msgs/msg/Float64",
+      1,
+      "RELIABLE",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
     "sub /joint_command": [
       "sensor_msgs/msg/JointState",
-      10,
+      1,
       "RELIABLE",
       "VOLATILE",
       "KEEP_LAST"
@@ -185,6 +193,7 @@
     "drone_command_velocity": "/drone/cmd_vel",
     "drone_pose": "/drone/pose",
     "drone_velocity": "/drone/velocity",
+    "gripper_command": "/gripper/cmd_position",
     "joint_command": "/joint_command",
     "joint_states": "/joint_states",
     "task_command": "/task/command",

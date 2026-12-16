@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from pxr import Gf, UsdGeom
-
+from simulation.ros.contract import DEFAULT_PUBLISH_CONFIG
 from simulation.ros.lidar_tf import LidarTransforms  # Compatibility export.
 from simulation.sensors.lidar import (
     LIDAR_FRAME,
@@ -20,16 +19,26 @@ POINT_CLOUD_WRITER = "RtxLidarROS2PublishPointCloud"
 class FlightLidar:
     """One massless RTX sensor and visual housing."""
 
-    def __init__(self, app, stage, robot, body_id):
-        import isaacsim.core.experimental.utils.app as app_utils
+    @staticmethod
+    def enable_extensions(app):
+        # Lab's minimal Kit experience does not preload Isaac Sim's app helpers.
+        extensions = app.get_extension_manager()
+        for name in ("isaacsim.sensors.experimental.rtx", "isaacsim.ros2.bridge"):
+            if not extensions.set_extension_enabled_immediate(name, True):
+                raise RuntimeError(f"Failed to enable Kit extension {name}")
 
-        app_utils.enable_extension("isaacsim.sensors.experimental.rtx")
-        app_utils.enable_extension("isaacsim.ros2.bridge")
-        from isaaclab_physx.renderers.isaac_rtx_renderer_utils import ensure_rtx_hydra_engine_attached
+    def __init__(self, app, stage, robot, body_id):
+        from isaaclab_isaacsim.renderers.isaac_rtx_renderer_utils import (
+            ensure_isaac_rtx_render_update,
+            ensure_rtx_hydra_engine_attached,
+        )
+        from pxr import Gf, UsdGeom
 
         ensure_rtx_hydra_engine_attached()
         app.update()
 
+        self.pump = ensure_isaac_rtx_render_update
+        self.gf = Gf
         self.robot, self.body_id = robot, body_id
         root = UsdGeom.Xform.Define(stage, LIDAR_ROOT)
         root.SetResetXformStack(True)
@@ -73,7 +82,6 @@ class FlightLidar:
             path=LIDAR_ROOT + "/Sensor",
             config="Example_Rotary",
             tick_rate=LIDAR_HZ,
-            schemas=["OmniSensorAPI"],
         )
         self.sensor = LidarSensor(self.lidar, annotators=[])
         # The native global context reads ROS_DOMAIN_ID like the rclpy bridge.
@@ -83,25 +91,25 @@ class FlightLidar:
             topicName=LIDAR_TOPIC,
             frameId=LIDAR_FRAME,
             context=self.ros_context,
+            queueSize=DEFAULT_PUBLISH_CONFIG.state_queue_depth,
         )
 
     def sync_to_usd(self, pose=None):
         if pose is None:
             pose = read_body_pose(self.robot, self.body_id)
         x, y, z, qx, qy, qz, qw = pose
-        body = Gf.Matrix4d(1)
-        body.SetRotate(Gf.Quatd(qw, Gf.Vec3d(qx, qy, qz)).GetNormalized())
-        body.SetTranslateOnly(Gf.Vec3d(x, y, z))
+        body = self.gf.Matrix4d(1)
+        body.SetRotate(self.gf.Quatd(qw, self.gf.Vec3d(qx, qy, qz)).GetNormalized())
+        body.SetTranslateOnly(self.gf.Vec3d(x, y, z))
         self.pose_op.Set(self.mount * body)
 
     def close(self):
         self.sensor.detach_writer(POINT_CLOUD_WRITER)
 
     def ensure_render_update(self):
-        # With --viz none, explicitly flush Fabric and render without advancing physics.
-        from isaaclab_physx.renderers.isaac_rtx_renderer_utils import ensure_isaac_rtx_render_update
-
-        ensure_isaac_rtx_render_update()
+        # Native RTX lidar is outside Lab's camera registry. Keep the writer
+        # running even when there is no viewport or other camera sensor.
+        self.pump(force=True)
 
 
 __all__ = ["FlightLidar", "LidarTransforms"]

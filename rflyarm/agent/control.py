@@ -10,11 +10,12 @@ import threading
 import time
 
 import rclpy
+from geometry_msgs.msg import TwistStamped
 from rclpy.signals import SignalHandlerOptions
 
 from rflyarm.core.robot_spec import gripper_angle_rad_to_normalized
 from simulation.config import FLIGHT_TARGET_XY, TAKEOFF_ALTITUDE_M
-from simulation.ros.contract import ROS_NODE_NAME, TOPICS
+from simulation.ros.contract import DEFAULT_PUBLISH_CONFIG, FRAMES, ROS_NODE_NAME, TOPICS
 from simulation.ros.task_client import (
     GRIPPER_NAME,
     GRIPPER_SPEED_LIMIT_RAD_S,
@@ -23,15 +24,17 @@ from simulation.ros.task_client import (
 )
 
 
-# RflyarmTaskClient owns four reliable command publishers. Even unused velocity
-# inputs must be free of other writers before an agent can control this scene.
+# The console owns the task publishers and a dedicated flight brake publisher.
+# Other command inputs must also be free of writers outside a project.
 _PUBLISHED = (
     TOPICS.drone_command_pose,
+    TOPICS.drone_command_velocity,
     TOPICS.joint_command,
+    TOPICS.gripper_command,
     TOPICS.task_command,
     TOPICS.arm_command_ee_position,
 )
-_PASSIVE = (TOPICS.drone_command_velocity, TOPICS.arm_command_joint_velocity)
+_PASSIVE = (TOPICS.arm_command_joint_velocity,)
 _FEEDBACK = (
     TOPICS.clock,
     TOPICS.drone_pose,
@@ -60,7 +63,7 @@ _ACTIONS = {
 _STALE_S = 2.5
 
 
-def _exclusive(node) -> bool:
+def _exclusive(node, *, project=False) -> bool:
     def only(endpoints, expected):
         return (
             len(endpoints) == 1
@@ -71,6 +74,9 @@ def _exclusive(node) -> bool:
     for topic in _PUBLISHED + _PASSIVE:
         if not only(node.get_subscriptions_info_by_topic(topic), ROS_NODE_NAME):
             return False
+        # A project owns the command side while the console only observes feedback.
+        if project:
+            continue
         writers = node.get_publishers_info_by_topic(topic)
         if topic in _PUBLISHED:
             if not only(writers, node.get_name()):
@@ -82,6 +88,18 @@ def _exclusive(node) -> bool:
 
 class _Client(RflyarmTaskClient):
     mode = ""
+
+    def __init__(self, node_name):
+        super().__init__(node_name)
+        self._brake = self.create_publisher(
+            TwistStamped, TOPICS.drone_command_velocity,
+            DEFAULT_PUBLISH_CONFIG.velocity_command_queue_depth,
+        )
+
+    def publish_brake(self):
+        message = TwistStamped()
+        message.header.frame_id = FRAMES.map
+        self._brake.publish(message)
 
     def _task_callback(self, message):
         previous = self.task_state_sequence
@@ -169,6 +187,7 @@ class Controller:
         self._stop = threading.Event()
         self._gate = threading.RLock()
         self._running = threading.Lock()
+        self._project = False
         self._state = _EMPTY
         self._last_wall = -math.inf
         self._connected = False
@@ -206,7 +225,7 @@ class Controller:
                 rclpy.spin_once(node, timeout_sec=0.05)
                 now = time.monotonic()
                 if now >= check_at:
-                    self._connected = _exclusive(node)
+                    self._connected = _exclusive(node, project=self._project)
                     check_at = now + 0.25
                 # A ticking /clock alone does not mean all feedback is fresh.
                 current = node.sequences()
@@ -221,6 +240,60 @@ class Controller:
                     self._last_wall = now
         except Exception as exc:
             self._fault = f"ROS 2 反馈中断：{exc}"
+
+    def set_project_control(self, active):
+        with self._gate:
+            if active:
+                if not _exclusive(self._node) or not self._running.acquire(blocking=False):
+                    raise RuntimeError("控制端点被占用，无法运行项目")
+                self._project = True
+            elif self._project:
+                self._project = False
+                self._running.release()
+                self._connected = _exclusive(self._node)
+
+    def request_project_brake(self):
+        """Start braking without waiting for the project's shutdown handlers."""
+        with self._gate:
+            state = self.snapshot()
+            if (self._project and state["ready"] and state["active"] and not state["locked"]
+                    and _exclusive(self._node, project=True)):
+                self._node.publish_brake()
+
+    def brake_project(self, shutdown, log):
+        """Cancel the last flight target after the project process has exited."""
+        deadline = time.monotonic() + 30
+        stable_since = None
+        next_check = 0.0
+        last = None
+        while not shutdown.is_set():
+            now = time.monotonic()
+            if now >= deadline:
+                raise RuntimeError("未能确认飞行平台已悬停并交还控制权")
+            state = self._checked(shutdown)
+            if state["locked"] or not state["active"]:
+                log("飞行平台已锁定或未起飞，无需制动")
+                return
+            stamp = state["sim_time_s"]
+            if last is None:
+                log("项目进程已退出，正在制动并等待悬停")
+            if now >= next_check:
+                # DDS can still report the terminated project's publishers.
+                # Brake immediately, then require exclusive ownership on return.
+                if not self._project or not _exclusive(self._node, project=True):
+                    raise RuntimeError("无法确认仿真控制端点")
+                self._node.publish_brake()
+                next_check = now + 0.25
+            if last is not None and stamp > last:
+                if state["mode"] != "position" or math.hypot(*state["velocity"]) > 0.05:
+                    stable_since = None
+                elif stable_since is None:
+                    stable_since = stamp
+                elif stamp - stable_since >= 0.2 and _exclusive(self._node):
+                    log("已确认悬停，飞行平台恢复位置控制")
+                    return
+            last = stamp
+            shutdown.wait(0.02)
 
     def snapshot(self) -> dict:
         with self._gate:

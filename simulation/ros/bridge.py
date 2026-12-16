@@ -13,9 +13,10 @@ ensure_isaac_ros_python_path()
 import rclpy
 from geometry_msgs.msg import PoseStamped, TwistStamped
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.signals import SignalHandlerOptions
 from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import JointState
-from std_msgs.msg import Float64MultiArray, String
+from std_msgs.msg import Float64, Float64MultiArray, String
 
 from simulation.robot.arm_motion import ArmCartesianMotion
 from simulation.ros.contract import (
@@ -97,7 +98,9 @@ class RflyarmRos2Bridge(CommandCallbacks, StatePublishers):
 
         self._owns_rclpy_context = not rclpy.ok()
         if self._owns_rclpy_context:
-            rclpy.init(args=None)
+            # The scene loop owns termination. Keep the context alive until
+            # the final state publication and native writer teardown finish.
+            rclpy.init(args=None, signal_handler_options=SignalHandlerOptions.NO)
         self.node = rclpy.create_node(ROS_NODE_NAME)
         self.node.declare_parameter("velocity_control_mode", "auto")
         self.node.declare_parameter(
@@ -110,8 +113,7 @@ class RflyarmRos2Bridge(CommandCallbacks, StatePublishers):
             "angular_max_horizontal_distance", self.flight.max_rate_horizontal_distance
         )
         self.node.add_on_set_parameters_callback(self._validate_velocity_parameters)
-        # Keep the two directions on separate profiles: outbound state is
-        # latest-value-wins, inbound commands must not be dropped.
+        # Keep motion targets fresh and allow bursts of discrete task actions.
         qos = QoSProfile(
             history=HistoryPolicy.KEEP_LAST,
             depth=DEFAULT_PUBLISH_CONFIG.state_queue_depth,
@@ -124,14 +126,19 @@ class RflyarmRos2Bridge(CommandCallbacks, StatePublishers):
             reliability=ReliabilityPolicy.RELIABLE,
             durability=DurabilityPolicy.VOLATILE,
         )
+        task_command_qos = QoSProfile(
+            history=HistoryPolicy.KEEP_LAST,
+            depth=DEFAULT_PUBLISH_CONFIG.task_command_queue_depth,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.VOLATILE,
+        )
         velocity_command_qos = QoSProfile(
             history=HistoryPolicy.KEEP_LAST,
             depth=DEFAULT_PUBLISH_CONFIG.velocity_command_queue_depth,
             reliability=ReliabilityPolicy.RELIABLE,
             durability=DurabilityPolicy.VOLATILE,
         )
-        # ``/joint_states`` and ``/drone/pose`` are consumed by exact-timestamp
-        # synchronizers, so they must not overwrite an unacknowledged sample.
+        # Synchronization is based on source stamps, independent of DDS history.
         sync_state_qos = QoSProfile(
             history=HistoryPolicy.KEEP_LAST,
             depth=self.synchronized_state_queue_depth,
@@ -198,6 +205,12 @@ class RflyarmRos2Bridge(CommandCallbacks, StatePublishers):
             command_qos,
         )
         self.node.create_subscription(
+            Float64,
+            TOPICS.gripper_command,
+            self._gripper_command_callback,
+            command_qos,
+        )
+        self.node.create_subscription(
             JointState,
             TOPICS.arm_command_joint_velocity,
             self._arm_joint_velocity_callback,
@@ -225,7 +238,7 @@ class RflyarmRos2Bridge(CommandCallbacks, StatePublishers):
             String,
             TOPICS.task_command,
             self._task_command_callback,
-            command_qos,
+            task_command_qos,
         )
         camera_topics = ""
         if self.depth_camera_publishers:
@@ -243,7 +256,7 @@ class RflyarmRos2Bridge(CommandCallbacks, StatePublishers):
         commandable = list(self.arm.joint_names) + [GRIPPER_COMMAND_NAME]
         self.node.get_logger().info(
             f"Rflyarm ROS ready: {TOPICS.joint_command} "
-            f"name={commandable} (gripper.position normalized [-1, +1]), "
+            f"name={commandable}, {TOPICS.gripper_command} (normalized [-1, +1]), "
             f"{TOPICS.arm_command_ee_position}, {TOPICS.arm_ee_position}, "
             f"{TOPICS.arm_ee_world_position}, "
             f"{TOPICS.arm_command_joint_velocity}, {TOPICS.arm_joint_velocity}, "
@@ -259,8 +272,7 @@ class RflyarmRos2Bridge(CommandCallbacks, StatePublishers):
         )
 
     def process_commands(self) -> None:
-        # Drain a bounded batch so a pose/task burst cannot starve the velocity
-        # stream. Its depth-one subscription retains only the newest setpoint.
+        # Bound the work per physics step even during a burst of task actions.
         for _ in range(8):
             rclpy.spin_once(self.node, timeout_sec=0.0)
 

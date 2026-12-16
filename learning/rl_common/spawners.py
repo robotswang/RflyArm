@@ -8,6 +8,8 @@ from __future__ import annotations
 import math
 
 import isaaclab.sim as sim_utils
+from isaaclab.app import get_settings_manager
+from isaaclab.utils import replace
 
 
 RFLYARM_MAX_JOINT_VELOCITY_RAD_S = 5.0
@@ -57,9 +59,16 @@ def spawn_rflyarm(
 ):
     """Spawn the configured robot and restore its joint armature and velocity limits."""
 
-    articulation_props = cfg.articulation_props
-    if free_flight and articulation_props is not None and bool(articulation_props.fix_root_link):
-        raise ValueError("The hover task requires RFlyArm fix_root_link=False")
+    # SimulationCfg no longer owns rendering or Carb settings in Lab 3.1.
+    # Limit PhysX tensor matching to rigid links before the scene creates views.
+    settings = get_settings_manager()
+    settings.set("/physics/tensors/recursiveLeafPatternMatch", False)
+    if not free_flight:
+        settings.set("/rtx/translucency/enabled", True)
+
+    expected_fixed = not free_flight
+    if cfg.fix_root_link != expected_fixed:
+        raise ValueError(f"RFlyArm root fixation must match the task: fix_root_link={expected_fixed}")
 
     prim = sim_utils.spawn_from_usd(
         prim_path,
@@ -93,14 +102,15 @@ def spawn_ceiling_bulb(
     cfg: sim_utils.UsdFileCfg,
     translation: tuple[float, float, float] | None = None,
     orientation: tuple[float, float, float, float] | None = None,
-    *,
-    free_flight: bool,
     **kwargs,
 ):
     """Spawn the socket/bulb asset and author its passive screw articulation."""
 
-    base_cfg = cfg.copy()
-    base_cfg.articulation_props = None
+    # The asset gains its root below, after the Socket and Bulb are composed.
+    # Defer both properties and fixation until the root API exists.
+    if cfg.articulation_props is None or cfg.fix_root_link is not True:
+        raise ValueError("The ceiling socket must remain fixed in both tasks")
+    base_cfg = replace(cfg, articulation_props=None, fix_root_link=None)
     prim = sim_utils.spawn_from_usd(
         prim_path,
         base_cfg,
@@ -153,14 +163,8 @@ def spawn_ceiling_bulb(
     drive.CreateMaxForceAttr(1000.0)
     drive.CreateTargetVelocityAttr(0.0)
 
-    if cfg.articulation_props is None:
-        raise RuntimeError("Ceiling bulb requires articulation_props with fix_root_link=True")
-    if free_flight and not bool(cfg.articulation_props.fix_root_link):
-        raise ValueError("The ceiling socket must remain fixed while RFlyArm is free")
-    sim_utils.modify_articulation_root_properties(
-        socket_path,
-        cfg.articulation_props,
-        stage=stage,
+    sim_utils.apply_articulation_root_properties(
+        socket_path, [cfg.articulation_props], stage=stage, fix_root_link=cfg.fix_root_link
     )
     return prim
 

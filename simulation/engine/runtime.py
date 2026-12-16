@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import ExitStack
 import os
+import signal
 
 from simulation.config import RENDER_INTERVAL
 from simulation.engine.loop import run_loop
@@ -95,6 +96,20 @@ def _describe(vehicle, dt, profile) -> None:
     )
 
 
+def _stop_on_signal(resources: ExitStack):
+    """Finish the current physics step before closing ROS and Kit."""
+    stopping = False
+
+    def request_stop(*_):
+        nonlocal stopping
+        stopping = True
+
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        previous = signal.signal(sig, request_stop)
+        resources.callback(signal.signal, sig, previous)
+    return lambda: stopping
+
+
 def run_scene(app, sim, scene, bulb, platform_joint, profile: RuntimeProfile) -> None:
     from simulation.ros.bridge import RflyarmRos2Bridge
     from simulation.visualization.rotors import RotorVisualizer
@@ -117,6 +132,13 @@ def run_scene(app, sim, scene, bulb, platform_joint, profile: RuntimeProfile) ->
 
     # Always release native RTX writers before destroying their ROS context.
     with ExitStack() as resources:
+        stop_requested = _stop_on_signal(resources)
+        if profile.lidar:
+            from simulation.world.lidar_mount import FlightLidar, LidarTransforms
+
+            # The native bridge probes rclpy during extension initialization.
+            # Let it finish before our application creates its own ROS context.
+            FlightLidar.enable_extensions(app)
         ros = RflyarmRos2Bridge(
             gripper_controller=vehicle.gripper,
             arm_controller=vehicle.arm,
@@ -133,8 +155,6 @@ def run_scene(app, sim, scene, bulb, platform_joint, profile: RuntimeProfile) ->
         markers.update_arm(vehicle)
         lidar = lidar_tf = None
         if profile.lidar:
-            from simulation.world.lidar_mount import FlightLidar, LidarTransforms
-
             lidar = FlightLidar(app, sim.stage, robot, body_id)
             resources.callback(lidar.close)
             lidar_tf = LidarTransforms(ros.node, robot, body_id)
@@ -157,6 +177,7 @@ def run_scene(app, sim, scene, bulb, platform_joint, profile: RuntimeProfile) ->
             lidar=lidar,
             lidar_tf=lidar_tf,
             observer=observer,
+            stop_requested=stop_requested,
         )
 
 

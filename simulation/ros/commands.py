@@ -7,7 +7,7 @@ import math
 from rcl_interfaces.msg import SetParametersResult
 from geometry_msgs.msg import PoseStamped, TwistStamped
 from sensor_msgs.msg import JointState
-from std_msgs.msg import Float64MultiArray, String
+from std_msgs.msg import Float64, Float64MultiArray, String
 
 from simulation.robot.arm_kinematics import EndEffectorPose
 from simulation.robot.spec import gripper_normalized_to_angle_rad
@@ -16,6 +16,14 @@ from simulation.ros.contract import FRAMES, GRIPPER_COMMAND_NAME, TOPICS
 
 class CommandCallbacks:
     """Callbacks bound to the bridge's controllers by the ROS executor."""
+
+    def _gripper_command_callback(self, message: Float64) -> None:
+        """Update only the gripper, leaving arm position and trajectory intact."""
+        try:
+            angle = gripper_normalized_to_angle_rad(message.data)
+            self.gripper.set_named_targets([GRIPPER_COMMAND_NAME], [angle])
+        except Exception as exc:
+            self.node.get_logger().error(f"Rejected {TOPICS.gripper_command} command: {exc}")
 
     def _joint_command_callback(self, message: JointState) -> None:
         """Accept arm-radian targets and a normalized gripper position."""
@@ -79,8 +87,7 @@ class CommandCallbacks:
         Contract: ``[x_m, y_m, z_m, pitch_rad, roll_rad]``.
         Position is relative to ``flight_base`` in FLU coordinates.  The
         end-effector point is a fixed TCP on the local +Z axis of
-        ``arm_link6``.  The gripper remains a separate normalized
-        ``/joint_command`` field; its internal master-joint target is radians.
+        ``arm_link6``.  Independent gripper updates use ``/gripper/cmd_position``.
         """
 
         try:

@@ -544,7 +544,7 @@ def main() -> int:
         [FIXED_REMOVE_ONCE_ARGUMENT],
     ):
         print(
-            "Usage: ./remove_bulb.py [--fixed | --fixed-remove | --fixed-remove-once]",
+            "Usage: python run.py task remove-bulb [--fixed | --fixed-remove | --fixed-remove-once]",
             file=sys.stderr,
         )
         return 2

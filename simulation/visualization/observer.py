@@ -1,6 +1,6 @@
 """Optional offscreen chase camera for the local experiment console.
 
-Kit needs ENABLE_CAMERAS=1 for a headless run with RGB-D and lidar disabled.
+Kit needs offscreen rendering enabled even with RGB-D and lidar disabled.
 The console provides a private directory for the single replaceable image.
 """
 
@@ -23,7 +23,7 @@ class Observer:
 
     def __init__(self, stage, path):
         import omni.replicator.core as rep
-        from isaaclab_physx.renderers.isaac_rtx_renderer_utils import (
+        from isaaclab_isaacsim.renderers.isaac_rtx_renderer_utils import (
             ensure_isaac_rtx_render_update,
             ensure_rtx_hydra_engine_attached,
         )
@@ -60,9 +60,9 @@ class Observer:
             self.gf.Vec3d(*eye), self.gf.Vec3d(*aim), self.gf.Vec3d(0, 0, 1)
         )
         self.transform.Set(view.GetInverse())
-        # The headless app does not drive RTX without a viewport or sensor.
-        # This helper deduplicates renders already requested by a sensor.
-        self.pump()
+        # Lab 3.1 excludes offscreen-only runs from is_rendering. Request a
+        # frame explicitly; RTX still deduplicates calls for the same poses.
+        self.pump(force=True)
         data = self.rgb.get_data()
         if data is not None and data.size:
             from PIL import Image

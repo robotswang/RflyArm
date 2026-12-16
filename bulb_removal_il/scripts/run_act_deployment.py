@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the ACT server and preflight-checked ROS control node in one terminal.
 
-Start ``./remove_bulb.py --fixed`` in terminal 1.  This launcher is terminal 2:
+Start ``python run.py task remove-bulb --fixed`` in terminal 1.  This launcher is terminal 2:
 it starts the Python 3.12 ACT service through Conda, waits for its Unix socket,
 then starts the Python 3.10 ROS Humble client.  Checks pass before control starts.
 """
@@ -142,7 +142,7 @@ def main(argv: list[str] | None = None) -> int:
     environment = deployment_environment(ROOT / "src")
     print(
         "[DEPLOY] automatic preflight then control; "
-        "start ./remove_bulb.py --fixed separately",
+        "start python run.py task remove-bulb --fixed separately",
         flush=True,
     )
 

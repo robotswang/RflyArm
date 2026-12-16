@@ -52,11 +52,6 @@ COMPLETION_DRAIN_S = 0.75
 # a 50 Hz producer.  Drain a bounded batch on a persistent executor instead.
 ROS_FIRST_CALLBACK_TIMEOUT_S = 0.005
 ROS_CALLBACK_DRAIN_BUDGET = 64
-# Must match the larger history configured by the hover bridge.  Collection
-# is intentionally stricter than deployment: a queued burst is drained and
-# every source stamp is checked rather than silently skipping old samples.
-SYNC_STATE_QUEUE_DEPTH = 128
-CAMERA_QUEUE_DEPTH = 32
 
 
 def _spin_and_drain(executor, *, timeout_s: float = ROS_FIRST_CALLBACK_TIMEOUT_S) -> int:
@@ -107,6 +102,7 @@ def main(argv: list[str] | None = None) -> int:
     from rclpy.node import Node
     from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
     from sensor_msgs.msg import Image, JointState
+    from std_msgs.msg import Float64
     from geometry_msgs.msg import PoseStamped
     from simulation.ros.contract import DEFAULT_PUBLISH_CONFIG, TOPICS
 
@@ -118,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
             self.last_gripper_command = 1.0
             state_qos = QoSProfile(
                 history=HistoryPolicy.KEEP_LAST,
-                depth=SYNC_STATE_QUEUE_DEPTH,
+                depth=DEFAULT_PUBLISH_CONFIG.synchronized_state_queue_depth,
                 reliability=ReliabilityPolicy.RELIABLE,
                 durability=DurabilityPolicy.VOLATILE,
             )
@@ -130,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             camera_qos = QoSProfile(
                 history=HistoryPolicy.KEEP_LAST,
-                depth=CAMERA_QUEUE_DEPTH,
+                depth=DEFAULT_PUBLISH_CONFIG.camera_queue_depth,
                 reliability=ReliabilityPolicy.RELIABLE,
                 durability=DurabilityPolicy.VOLATILE,
             )
@@ -144,9 +140,11 @@ def main(argv: list[str] | None = None) -> int:
             self.create_subscription(
                 JointState, TOPICS.joint_states, self._joints, state_qos
             )
-            # /joint_command has no timestamp and is therefore tracked as an
-            # event stream.  Each joint-state frame captures the command known
-            # when that measured state arrived; later commands never relabel it.
+            # ACT sends joint and gripper targets together. Demonstrations can
+            # move the gripper independently while the arm follows a trajectory.
+            self.create_subscription(
+                Float64, TOPICS.gripper_command, self._gripper_command, command_qos
+            )
             self.create_subscription(
                 JointState,
                 TOPICS.joint_command,
@@ -179,6 +177,14 @@ def main(argv: list[str] | None = None) -> int:
         def _velocity(self, message) -> None:
             self._safe(self.joiner.add, "drone_velocity", message)
 
+        def _set_gripper(self, value: float) -> None:
+            if not np.isfinite(value) or not 1.0e-5 <= abs(value) <= 1.0:
+                raise ValueError("gripper command must be normalized and non-zero")
+            self.last_gripper_command = 1.0 if value > 0.0 else -1.0
+
+        def _gripper_command(self, message: Float64) -> None:
+            self._safe(self._set_gripper, message.data)
+
         def _joint_command(self, message: JointState) -> None:
             try:
                 if len(message.name) != len(message.position):
@@ -188,10 +194,7 @@ def main(argv: list[str] | None = None) -> int:
                 for name, value in zip(message.name, message.position):
                     if str(name) != "gripper":
                         continue
-                    numeric = float(value)
-                    if not np.isfinite(numeric) or abs(numeric) < 1.0e-5:
-                        raise ValueError("gripper command must be finite and non-zero")
-                    self.last_gripper_command = 1.0 if numeric > 0.0 else -1.0
+                    self._set_gripper(float(value))
             except BaseException as error:
                 self.error = error
 

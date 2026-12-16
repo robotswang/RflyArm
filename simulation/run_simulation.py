@@ -8,15 +8,19 @@ a ROS 2 ``/task/command`` takeoff action; subsequent pose
 commands are accepted on ``/drone/cmd_pose`` or ``/drone/cmd_vel``. Velocity
 commands use prioritized map-frame linear and angular XYZ velocity, with a 0.5 s receipt
 watchdog that brakes into position hold. The arm and gripper are driven
-through ``/joint_command``; the ``gripper`` position in that JointState is
-normalized to ``[-1, 1]`` (the internal actuator remains in radians).
+through ``/joint_command``. Independent gripper targets use
+``/gripper/cmd_position``. Both interfaces normalize the gripper to ``[-1, 1]``.
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+from pathlib import Path
 import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from rflyarm.launch.bootstrap import ISAAC_MARKER, bootstrap_isaac
 from rflyarm.launch.isaac import run_kit

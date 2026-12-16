@@ -6,14 +6,16 @@ from pathlib import Path
 import subprocess
 
 from rflyarm.core.assets import REPO_ROOT, URDF_PATH, WORLD_DIR
-from rflyarm.launch.bootstrap import ROS_PYTHON, ROS_SETUP, isaac_paths
+from rflyarm.launch.bootstrap import ROS_PYTHON, ROS_SETUP, isaac_environment, isaac_paths
+from rflyarm.launch.process import SIMULATION_LAUNCHER
 
 
 def doctor():
     lab, sim = isaac_paths()
     checks = {
-        "Isaac Lab": lab,
-        "Isaac Sim ROS": sim,
+        "Isaac Lab Python": lab,
+        "Isaac Lab version": lab.parents[2] / "VERSION",
+        "Isaac Sim ROS": sim / "exts/isaacsim.ros2.core/humble/lib/librcl.so",
         "ROS 2 Humble": ROS_SETUP,
         "System Python": ROS_PYTHON,
         "Robot": URDF_PATH,
@@ -27,6 +29,10 @@ def doctor():
     missing = 0
     for name, path in checks.items():
         ok = bool(path and Path(path).is_file())
+        if ok and name == "Isaac Lab version":
+            installed = path.read_text().strip()
+            ok = installed == "3.1.0"
+            path = f"{installed} (expected 3.1.0)"
         print(f"[{'OK' if ok else 'MISSING'}] {name}: {path}")
         missing += not ok
     for name, command in (
@@ -43,10 +49,13 @@ def doctor():
         (
             "Simulator Python",
             [
-                str(sim.with_name("python.sh")),
+                str(lab),
+                "-I",
                 "-c",
-                "import torch, yaml; print('CUDA', torch.version.cuda); "
-                "raise SystemExit(0 if torch.cuda.is_available() else 1)",
+                "from importlib.metadata import version; import torch, yaml, isaaclab, numba, numpy; "
+                "sim = version('isaacsim'); print('Isaac Sim', sim, 'NumPy', numpy.__version__, "
+                "'Numba', numba.__version__, 'CUDA', torch.version.cuda); "
+                "raise SystemExit(0 if torch.cuda.is_available() and sim == '6.2.0.0' else 1)",
             ],
         ),
     ):
@@ -69,7 +78,7 @@ def doctor():
 
 
 def parser():
-    root = argparse.ArgumentParser(prog="rfly", allow_abbrev=False)
+    root = argparse.ArgumentParser(prog="python run.py", allow_abbrev=False)
     subs = root.add_subparsers(dest="cmd", required=True)
     sim = subs.add_parser("sim", allow_abbrev=False)
     sim.add_argument("--scenario", choices=["standard", "fixed", "hover"], default="standard")
@@ -93,14 +102,14 @@ def command(args, rest):
     if args.cmd == "sim":
         if args.config:
             env["RFLYARM_CONFIG"] = str(args.config.resolve(strict=True))
-        script = "run_simulation.py"
+        script = SIMULATION_LAUNCHER
         if args.scenario == "hover":
-            script = "bulb_removal_hover_il/scripts/run_hover_only.py"
+            script = REPO_ROOT / "bulb_removal_hover_il/scripts/run_hover_only.py"
         env["RFLYARM_REMOVE_BULB_FIXED_PLATFORM"] = "1" if args.scenario == "fixed" else "0"
     elif args.cmd == "task":
-        script = "remove_bulb.py"
+        script = REPO_ROOT / "tasks/bulb_removal/remove_bulb.py"
     elif args.cmd == "agent":
-        script = "rflyarm/agent/__main__.py"
+        script = REPO_ROOT / "rflyarm/agent/__main__.py"
     elif args.cmd == "test":
         return [str(ROS_PYTHON), "-m", "pytest", *rest], cwd, env
     else:
@@ -116,7 +125,6 @@ def command(args, rest):
             return (
                 [
                     str(isaac_paths()[0]),
-                    "-p",
                     f"scripts/rsl_rl/{args.action}.py",
                     "--task",
                     profile.gym_id,
@@ -129,9 +137,9 @@ def command(args, rest):
             name = f"record_{args.mode}_dataset"
         else:
             name = "run_hover_act_deployment" if hover else "run_act_deployment"
-        script = f"{project}/scripts/{name}.py"
+        script = REPO_ROOT / f"{project}/scripts/{name}.py"
         cwd = Path.cwd()
-    return [str(ROS_PYTHON), str(REPO_ROOT / script), *rest], cwd, env
+    return [str(ROS_PYTHON), str(script), *rest], cwd, env
 
 
 def main():
@@ -146,4 +154,5 @@ def main():
     except (ValueError, OSError) as exc:
         cli.error(str(exc))
     os.chdir(cwd)
-    os.execve(argv[0], argv, {**os.environ, **env})
+    base = isaac_environment() if args.cmd == "rl" else os.environ
+    os.execve(argv[0], argv, {**base, **env})

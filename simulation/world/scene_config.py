@@ -7,7 +7,8 @@ from isaaclab.actuators import ImplicitActuatorCfg
 from isaaclab.assets import ArticulationCfg, RigidObjectCfg
 from isaaclab.scene import InteractiveSceneCfg
 from isaaclab.sensors import CameraCfg
-from isaaclab.utils.configclass import configclass
+from isaaclab.utils import configclass
+from isaaclab_isaacsim.renderers import IsaacRtxRendererCfg
 
 from simulation.robot.spec import (
     ARM_DRIVE_DAMPING,
@@ -98,7 +99,7 @@ class RflyarmSceneCfg(InteractiveSceneCfg):
                     "^(?!gripper_joint_)(?!arm_joint[1-6]$)"
                     "(?!joint_wrist[12]$)(?!joint_fore[123]$).*$"
                 ],
-                effort_limit_sim=10000.0,
+                joint_effort_limit=10000.0,
                 stiffness=10000.0,
                 damping=1000.0,
             ),
@@ -106,7 +107,7 @@ class RflyarmSceneCfg(InteractiveSceneCfg):
             # tendon couples it to arm_joint2 and arm_joint3.
             "flight_arm": ImplicitActuatorCfg(
                 joint_names_expr=["^arm_joint[123]$", "^arm_joint[56]$"],
-                effort_limit_sim=500.0,
+                joint_effort_limit=500.0,
                 stiffness=ARM_DRIVE_STIFFNESS,
                 damping=ARM_DRIVE_DAMPING,
             ),
@@ -115,7 +116,7 @@ class RflyarmSceneCfg(InteractiveSceneCfg):
             # authored in rflyarm_flu.usda.
             "flight_gripper": ImplicitActuatorCfg(
                 joint_names_expr=["^gripper_joint_r1$"],
-                effort_limit_sim=10_000_000.0,
+                joint_effort_limit=10_000_000.0,
                 stiffness=200.0,
                 damping=5.0,
             ),
@@ -134,6 +135,7 @@ class RflyarmSceneCfg(InteractiveSceneCfg):
         width=640,
         # Keep a color AOV active. A depth-only RTX render product switches
         # Kit into its global "No Rendering" mode and blacks out the viewport.
+        renderer_cfg=IsaacRtxRendererCfg(),
         data_types=["rgb", "distance_to_image_plane"],
         spawn=sim_utils.PinholeCameraCfg(
             focal_length=10.5,
@@ -155,6 +157,7 @@ class RflyarmSceneCfg(InteractiveSceneCfg):
         update_latest_camera_pose=True,
         height=480,
         width=640,
+        renderer_cfg=IsaacRtxRendererCfg(),
         data_types=["rgb", "distance_to_image_plane"],
         spawn=sim_utils.PinholeCameraCfg(
             focal_length=10.5,

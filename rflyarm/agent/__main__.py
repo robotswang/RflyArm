@@ -15,7 +15,7 @@ from rflyarm.launch.bootstrap import bootstrap_ros
 
 def main():
     cli = argparse.ArgumentParser(
-        prog="./rfly agent", description="本地 DeepSeek Flash 仿真实验控制台"
+        prog="python run.py agent", description="本地 DeepSeek Flash 仿真实验控制台"
     )
     cli.add_argument("--port", type=int, default=8765, help="仅监听 127.0.0.1，0 表示自动选端口")
     cli.add_argument("--domain", type=int, default=169, help="专用本机 ROS 2 域，默认 169")

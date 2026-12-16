@@ -1,55 +1,59 @@
 [![Ubuntu 22.04](https://img.shields.io/badge/Ubuntu-22.04_LTS-brightgreen.svg)](https://releases.ubuntu.com/22.04/)
-[![Isaac Sim 6.0.1](https://img.shields.io/badge/Isaac_Sim-6.0.1-brightgreen.svg)](https://developer.nvidia.com/isaac-sim)
-[![Isaac Lab 3.0.0 Beta 2](https://img.shields.io/badge/Isaac_Lab-3.0.0_Beta_2-orange.svg)](https://isaac-sim.github.io/IsaacLab/release/3.0.0-beta2/)
+[![Isaac Sim 6.2.0](https://img.shields.io/badge/Isaac_Sim-6.2.0-brightgreen.svg)](https://developer.nvidia.com/isaac-sim)
+[![Isaac Lab 3.1.0](https://img.shields.io/badge/Isaac_Lab-3.1.0-orange.svg)](https://isaac-sim.github.io/IsaacLab/release/3.1.0/)
 [![ROS 2 Humble](https://img.shields.io/badge/ROS_2-Humble-blue.svg)](https://docs.ros.org/en/humble/)
 
 # RflyArm
 
-RflyArm 是基于 Isaac Sim 6.0.1 和 Isaac Lab 3.0.0 Beta 2 的六旋翼飞行机械臂室内仿真平台。
+RflyArm 是基于 Isaac Sim 6.2.0 和 Isaac Lab 3.1.0 的六旋翼飞行机械臂室内仿真平台。
 
 ## 安装
 
-按 [Isaac Lab 3.0.0 Beta 2 官方二进制安装教程](https://isaac-sim.github.io/IsaacLab/v3.0.0/source/isaaclab/installation.html#downloaded-isaac-sim-package) 安装 Isaac Sim 6.0.1 和 Isaac Lab，然后克隆本项目：
+按 [Isaac Lab 3.1.0 官方安装教程](https://isaac-sim.github.io/IsaacLab/release/3.1.0/source/isaaclab/installation.html) 准备 `uv`，在同一目录安装 Isaac Lab、Isaac Sim 6.2.0 和本项目。
 
 ```bash
+git clone -b release/3.1.0 https://github.com/isaac-sim/IsaacLab.git
+git -C IsaacLab checkout --detach f3d97ac395a80cede8267996b44c72df63ff5739
+(cd IsaacLab && uv sync --frozen --python 3.12 --extra isaacsim --extra rsl-rl --extra video --extra wandb --no-dev)
+uv pip install --python IsaacLab/.venv/bin/python numpy==2.3.1  # 同时满足 Isaac Sim 和 Numba
 git clone https://github.com/robotswang/RflyArm.git
 ```
 
 ## 运行
 
-**大模型模式**　在仓库根目录执行 `./rfly agent`，浏览器会打开 DeepSeek Flash 实验控制台。左侧显示实时仿真、状态、日志和测量结果，右侧用中文提出任务、核对计划、确认执行。密钥配置、动作范围和使用示例见 [实验控制台说明](docs/agent.md)。
+**大模型模式**　在仓库根目录执行 `python run.py agent`，浏览器会打开 DeepSeek Flash 实验控制台。左侧显示实时仿真、状态、日志和测量结果，右侧可选「纯对话」或「实验助手」。直接控制时在对话中确认执行。点击「新建实验」可从空白项目开始，通过「项目对话」生成并审核多文件代码，开发视觉识别、激光 SLAM 和导航实验。发送项目对话会将已保存的项目源码和配置交给付费模型。仿真默认启用全部传感器。项目代码经确认后可访问网络和仿真控制接口，只运行可信项目。只想聊天时可用 `python run.py agent --no-sim`。配置、依赖和使用示例见 [实验控制台说明](docs/agent.md)。
 
-保留原脚本，也可通过仓库根目录的 `./rfly` 启动。各命令仍在对应的 Python 环境中执行。
+仓库根目录使用 `python run.py` 统一启动。仿真和拆灯任务的脚本分别位于 [simulation](simulation/run_simulation.py) 和 [tasks/bulb_removal](tasks/bulb_removal/remove_bulb.py)。各命令在对应的 Python 环境中执行。
 
 ```bash
-./rfly doctor
-./rfly test -q
-./rfly sim --viz none --no-cameras --no-lidar
-./rfly sim --scenario fixed
-./rfly sim --scenario hover
-./rfly task remove-bulb --fixed-remove-once
+python run.py doctor
+python run.py test -q
+python run.py sim --viz none --no-cameras --no-lidar
+python run.py sim --scenario fixed
+python run.py sim --scenario hover
+python run.py task remove-bulb --fixed-remove-once
 ```
 
 学习任务通过 `--mode fixed` 或 `--mode hover` 选择平台。以下命令为独立示例，运行部署和回放前请替换模型路径。RL 命令在对应子项目目录下运行，沿用原日志目录和检查点查找方式。
 
 ```bash
-./rfly il collect --mode fixed --episodes 10 --viz none
-./rfly il deploy --mode hover --checkpoint /path/to/checkpoints/100000
-./rfly rl train --mode fixed --num_envs 128 --viz none
-./rfly rl play --mode hover --num_envs 1 --checkpoint /path/to/model_300.pt
+python run.py il collect --mode fixed --episodes 10 --viz none
+python run.py il deploy --mode hover --checkpoint /path/to/checkpoints/100000
+python run.py rl train --mode fixed --num_envs 128 --viz none
+python run.py rl play --mode hover --num_envs 1 --viz kit --checkpoint /path/to/model_300.pt
 ```
 
-在没有可用图形会话的主机上，使用 `env -u DISPLAY -u WAYLAND_DISPLAY ./rfly sim --viz none`。
+在没有可用图形会话的主机上，使用 `env -u DISPLAY -u WAYLAND_DISPLAY python run.py sim --viz none`。
 普通和固定场景可使用 `--config /path/to/profile.yaml`，配置示例见 [默认配置](config/simulation/default.yaml)。命令行关闭选项优先于环境变量，环境变量优先于配置文件。悬停采集固定启用双相机，保持独立的传感器调度。
 
 
 ```bash
 # 启动仿真
 cd ~/RflyArm
-./run_simulation.py
+python run.py sim
 
 # 较轻的图形速度检验：保留房间、飞控与 ROS 2，关闭 RGB-D 相机
-./run_simulation.py --viz kit --no-cameras
+python run.py sim --viz kit --no-cameras
 
 # 查看仿真时钟、无人机状态、关节状态等
 ros2 topic echo /clock
@@ -63,36 +67,40 @@ ros2 topic echo /task/states
 # 查看 RGB-D 图像
 ros2 run rqt_image_view rqt_image_view
 
-# 控制夹爪，归一化到 [-1, 1]，-1 为关闭，+1 为打开
-ros2 topic pub --once /joint_command sensor_msgs/msg/JointState \
-  "{name: [gripper], position: [1.0]}"
+# 单独控制夹爪，归一化到 [-1, 1]，-1 为关闭，+1 为打开
+ros2 topic pub --once --qos-depth 1 /gripper/cmd_position std_msgs/msg/Float64 \
+  "{data: 1.0}"
 
 # 发送机械臂五个关节的角度目标
-ros2 topic pub --once /joint_command sensor_msgs/msg/JointState \
+ros2 topic pub --once --qos-depth 1 /joint_command sensor_msgs/msg/JointState \
   "{name: [arm_joint1, arm_joint2, arm_joint3, arm_joint5, arm_joint6], position: [0.0, 0.0, 0.0, 0.0, 0.0]}"
 
+# 也可在同一帧发送机械臂和夹爪的完整目标（ACT 联合控制）
+ros2 topic pub --once --qos-depth 1 /joint_command sensor_msgs/msg/JointState \
+  "{name: [arm_joint1, arm_joint2, arm_joint3, arm_joint5, arm_joint6, gripper], position: [0.0, 0.0, 0.0, 0.0, 0.0, 1.0]}"
+
 # 发送机械臂末端位姿目标，[x, y, z, pitch, roll]，笛卡尔空间平滑
-ros2 topic pub --once /arm/cmd_ee_pos std_msgs/msg/Float64MultiArray \
+ros2 topic pub --once --qos-depth 1 /arm/cmd_ee_pos std_msgs/msg/Float64MultiArray \
   "{data: [0.0, 0.46, 0.42, 0.06, 0.0]}"
 
 # 平台起飞指令
-ros2 topic pub --once /task/command std_msgs/msg/String \
+ros2 topic pub --once --qos-depth 10 /task/command std_msgs/msg/String \
   "{data: '{\"action\":\"takeoff\"}'}"
 
 # 发送 map 坐标系下的飞行平台位姿目标
-ros2 topic pub --once /drone/cmd_pose geometry_msgs/msg/PoseStamped \
+ros2 topic pub --once --qos-depth 1 /drone/cmd_pose geometry_msgs/msg/PoseStamped \
   "{header: {frame_id: map}, pose: {position: {x: 0.0, y: 0.0, z: 1.0}, orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}}}"
 
 # 持续发送速度指令：沿 map 的 +X 方向以 0.5 m/s 飞行（先起飞并解除锁定）
-ros2 topic pub -r 20 /drone/cmd_vel geometry_msgs/msg/TwistStamped \
+ros2 topic pub -r 20 --qos-depth 1 /drone/cmd_vel geometry_msgs/msg/TwistStamped \
   "{header: {frame_id: map}, twist: {linear: {x: 0.5, y: 0.0, z: 0.0}, angular: {x: 0.0, y: 0.0, z: 0.0}}}"
 
 # 先 Ctrl+C 停止上述持续发布，再发送零速度，减速后保持停止位置
-ros2 topic pub --once /drone/cmd_vel geometry_msgs/msg/TwistStamped \
+ros2 topic pub --once --qos-depth 1 /drone/cmd_vel geometry_msgs/msg/TwistStamped \
   "{header: {frame_id: map}, twist: {linear: {x: 0.0, y: 0.0, z: 0.0}, angular: {x: 0.0, y: 0.0, z: 0.0}}}"
 
 # 锁定飞行平台指令
-ros2 topic pub --once /task/command std_msgs/msg/String \
+ros2 topic pub --once --qos-depth 10 /task/command std_msgs/msg/String \
   "{data: '{\"action\":\"platform_lock\",\"enabled\":true}'}"
 ```
 
@@ -100,17 +108,29 @@ ros2 topic pub --once /task/command std_msgs/msg/String \
 
 ```bash
 # 完整流程：起飞、接触天花板、锁定、拆灯、解锁并降落
-./remove_bulb.py
+python run.py task remove-bulb
 
 # 固定待机：平台直接锁定于天花板，不发送机械臂/夹爪控制指令
-./remove_bulb.py --fixed
+python run.py task remove-bulb --fixed
 
 # 固定平台拆灯：平台直接锁定于天花板，执行五次预设旋拧
-./remove_bulb.py --fixed-remove
+python run.py task remove-bulb --fixed-remove
 
 # 固定平台单次旋拧：使用相同固定初态，但只执行一次预设旋拧
-./remove_bulb.py --fixed-remove-once
+python run.py task remove-bulb --fixed-remove-once
 ```
+
+### 通过 Tailscale 远程访问（可选）
+
+服务器和客户端加入同一 Tailscale 网络后，在服务器运行 `tailscale ip -4` 查询虚拟 IP。在客户端运行 `ssh 用户名@虚拟IP`，用原有密钥或密码登录。无需映射公网端口，局域网原地址仍可用。
+
+如需使用实验控制台，登录时一并转发本地端口。
+
+```bash
+ssh -L 127.0.0.1:8765:127.0.0.1:8765 用户名@虚拟IP
+```
+
+在该 SSH 会话中进入项目根目录，运行 `python run.py agent --no-browser`，再用客户端浏览器打开终端打印的完整链接。链接含会话令牌，请勿分享。
 
 ## ROS 2 控制
 
@@ -120,7 +140,8 @@ ros2 topic pub --once /task/command std_msgs/msg/String \
 | 飞行平台 | 输入 | `/drone/cmd_vel` | `geometry_msgs/msg/TwistStamped` | 已起飞且平台未锁定时接受；`header.frame_id` 必须为 `map`；`linear.xyz` 为世界系期望线速度（m/s），`angular.z` 为期望偏航角速度（rad/s），默认 `auto` 模式按 `angular.x/y` 选择控制优先级 |
 | 飞行平台 | 输出 | `/drone/pose` | `geometry_msgs/msg/PoseStamped` | `map` 下的位置与四元数姿态（50 Hz） |
 | 飞行平台 | 输出 | `/drone/velocity` | `geometry_msgs/msg/TwistStamped` | PhysX 实测线速度（m/s）与角速度（rad/s），与位姿反馈使用相同仿真时间戳（50 Hz）；坐标系说明见下 |
-| 机械臂与夹爪 | 输入 | `/joint_command` | `sensor_msgs/msg/JointState` | 可发送任意子集：主动关节 `arm_joint1`、`arm_joint2`、`arm_joint3`、`arm_joint5`、`arm_joint6` 的位置目标（rad），及 `gripper.position` 归一化目标（`[-1,+1]`；`-1` 关闭、`+1` 打开、中间值均可命令）；仿真内部映射到主关节 `[-π/6,+π/6]` rad；`arm_joint4` 为被动腱索关节，不可命令 |
+| 夹爪 | 输入 | `/gripper/cmd_position` | `std_msgs/msg/Float64` | `data` 为归一化开度 `[-1, 1]`，`-1` 关闭、`+1` 打开，也可指定中间值 |
+| 机械臂与夹爪 | 输入 | `/joint_command` | `sensor_msgs/msg/JointState` | `name` 可指定 `arm_joint1`、`arm_joint2`、`arm_joint3`、`arm_joint5`、`arm_joint6` 和 `gripper` 的任意非空子集。`position` 按相同顺序给出关节角（rad）或夹爪归一化开度 `[-1, 1]`，开度在仿真内部映射到主关节 `[-π/6, +π/6]` rad。`arm_joint4` 为被动腱索关节，不可命令 |
 | 机械臂与夹爪 | 输出 | `/joint_states` | `sensor_msgs/msg/JointState` | 五个主动关节的位置（rad），以及 `gripper.position` 归一化反馈（`[-1,+1]`，50 Hz）；夹爪 `velocity` 仍为 rad/s，`effort` 仍为 N·m |
 | 机械臂与夹爪 | 输入 | `/arm/cmd_ee_pos` | `std_msgs/msg/Float64MultiArray` | `flight_base`/FLU 下的夹爪 TCP 目标：`[x_m, y_m, z_m, pitch_rad, roll_rad]`；TCP 为 `arm_link6` 局部 +Z 方向固定偏移 0.16 m，夹爪不包含在此命令中 |
 | 机械臂与夹爪 | 输出 | `/arm/ee_pos` | `std_msgs/msg/Float64MultiArray` | PhysX 实测夹爪 TCP 反馈：`[x_m, y_m, z_m, pitch_rad, roll_rad]`（50 Hz）；运行时持续与模型 FK 交叉校验 |
@@ -154,9 +175,13 @@ ros2 topic pub --once /task/command std_msgs/msg/String \
 | 手部相机 | `/hand_camera` | `hand_camera_optical_frame` | 随 `arm_link6` 运动，俯视夹爪 TCP 方向 |
 | 头部相机 | `/head_camera` | `head_camera_optical_frame` | 固定于飞行平台，光轴朝平台中心 |
 
-相机话题按需发布：没有订阅者时跳过 GPU→CPU 图像传输。普通场景的 `/joint_states`、`/arm/joint_velocity`、`/drone/pose` 与 `/drone/velocity` 使用 `KEEP_LAST(10)` 队列，双相机使用 BEST_EFFORT、深度 2。悬停采集使用 RELIABLE、状态深度 128、相机深度 32。
+相机话题按需发布，无订阅者时跳过 GPU 到 CPU 的图像传输。普通仿真、固定平台、悬停采集和悬停推理均使用 `KEEP_LAST(1)` 收发状态和传感器数据，包含时钟、TF、激光点云、双路 RGB-D 图像和相机内参。普通和固定平台相机使用 BEST_EFFORT，悬停相机使用 RELIABLE。悬停采集要求五路消息时间戳一致，连续帧的仿真时间间隔为 20 ms。
 
-速度指令使用 `RELIABLE + VOLATILE + KEEP_LAST(1)`，保留最新目标；位姿、机械臂和任务指令使用 `KEEP_LAST(10)` 事件队列。
+控制指令均使用 `RELIABLE + VOLATILE + KEEP_LAST`。六个实时运动话题 `/drone/cmd_pose`、`/drone/cmd_vel`、`/arm/cmd_ee_pos`、`/arm/cmd_joint_vel`、`/joint_command`、`/gripper/cmd_position` 的队列深度各为 1。起飞与平台锁定属于任务事件，`/task/command` 深度为 10。
+
+机械臂和夹爪可同时独立控制。通过 `/gripper/cmd_position` 控制夹爪时，`/joint_command` 中请只发送机械臂关节。原有 `/joint_command` 仍可单独指定 `gripper`，也支持 ACT 将机械臂和夹爪目标合并为一帧。请勿从两个接口同时发送夹爪目标。
+
+同一话题只保留最新的未读运动目标。连续向 `/joint_command` 发送不同关节的局部目标时，后一条可能覆盖前一条。同一控制周期的关节目标应合并发送，分步动作应等待 `/joint_states` 反馈到位后再发送下一条。
 
 速度控制的实资产 ROS 2 闭环测试与复现命令见 [tests/README.md](tests/README.md)。
 
@@ -164,13 +189,12 @@ ros2 topic pub --once /task/command std_msgs/msg/String \
 
 `export` 只影响当前 shell 及其后续子进程，关闭终端后不会保留；写入 `.bashrc`、`.profile` 等启动文件才会持久生效。以下操作无需修改这些文件：仿真使用 `env` 为一次启动指定变量，ROS 命令使用 `( ... )` 子 shell，环境清理和 ROS setup 均不会改变原终端的环境。所有命令均在运行仿真的主机上执行。
 
-**终端一：启动图形仿真（默认开启 RGB-D 相机）。** 将三个绝对路径替换为主机实际路径。`RFLYARM_DIR` 无需设置，入口会根据自身位置定位资产。无需添加 `--cameras` 参数；下方命令默认启用相机。资源有限时，支持该选项的版本可额外添加 `--no-cameras`。
+**终端一：启动图形仿真（默认开启 RGB-D 相机）。** 将两个绝对路径替换为主机实际路径。`RFLYARM_DIR` 无需设置，入口会根据自身位置定位资产。无需添加 `--cameras` 参数；下方命令默认启用相机。资源有限时，支持该选项的版本可额外添加 `--no-cameras`。
 
 ```bash
 env ISAACLAB_PATH="/实际路径/IsaacLab" \
-    ISAACSIM_PATH="/实际路径/isaacsim" \
     ROS_DOMAIN_ID=0 ROS_LOCALHOST_ONLY=1 \
-    /usr/bin/python3 "/实际路径/RflyArm/run_simulation.py" --viz kit
+    /usr/bin/python3 "/实际路径/RflyArm/run.py" sim --viz kit
 ```
 
 等待房间和平台出现，并确认日志输出 `Rflyarm ROS ready`。ROS 2 会自动发现同域内的话题，不需要手动连接 Action Graph。平台初始锁定，尚未起飞。
@@ -198,7 +222,7 @@ env ISAACLAB_PATH="/实际路径/IsaacLab" \
     unset PYTHONPATH LD_LIBRARY_PATH
     source /opt/ros/humble/setup.bash
     ROS_DOMAIN_ID=0 ROS_LOCALHOST_ONLY=1 RMW_IMPLEMENTATION=rmw_fastrtps_cpp \
-        ros2 topic pub --once /task/command std_msgs/msg/String \
+        ros2 topic pub --once --qos-depth 10 /task/command std_msgs/msg/String \
         "{data: '{\"action\":\"takeoff\"}'}"
 )
 ```
@@ -210,7 +234,7 @@ env ISAACLAB_PATH="/实际路径/IsaacLab" \
     unset PYTHONPATH LD_LIBRARY_PATH
     source /opt/ros/humble/setup.bash
     ROS_DOMAIN_ID=0 ROS_LOCALHOST_ONLY=1 RMW_IMPLEMENTATION=rmw_fastrtps_cpp \
-        ros2 topic pub -r 20 /drone/cmd_vel geometry_msgs/msg/TwistStamped \
+        ros2 topic pub -r 20 --qos-depth 1 /drone/cmd_vel geometry_msgs/msg/TwistStamped \
         "{header: {frame_id: map}, twist: {linear: {x: 0.2, y: 0.0, z: 0.0}, angular: {x: 0.0, y: 0.0, z: 0.0}}}"
 )
 ```
@@ -222,12 +246,12 @@ env ISAACLAB_PATH="/实际路径/IsaacLab" \
     unset PYTHONPATH LD_LIBRARY_PATH
     source /opt/ros/humble/setup.bash
     ROS_DOMAIN_ID=0 ROS_LOCALHOST_ONLY=1 RMW_IMPLEMENTATION=rmw_fastrtps_cpp \
-        ros2 topic pub --once /drone/cmd_vel geometry_msgs/msg/TwistStamped \
+        ros2 topic pub --once --qos-depth 1 /drone/cmd_vel geometry_msgs/msg/TwistStamped \
         "{header: {frame_id: map}, twist: {linear: {x: 0.0, y: 0.0, z: 0.0}, angular: {x: 0.0, y: 0.0, z: 0.0}}}"
 )
 ```
 
-结束检验时，在反馈终端按 Ctrl+C，在仿真启动终端按 Ctrl+C 或关闭图形窗口。不要并行启动多个仿真实例或多个持续运动指令流。
+结束检验时，在反馈终端按 Ctrl+C，在仿真启动终端按 Ctrl+C 或关闭图形窗口。不要并行启动多个仿真实例，也不要从多个来源持续控制同一执行器。
 
 ## 项目架构
 

@@ -46,8 +46,8 @@ def test_hover_profile_is_independent_of_normal_sensor_flags(monkeypatch):
     assert not profile.camera_markers and profile.force_camera_update
     assert profile.initial_pose == (0.06, -0.2, 7.701665, 0.0, 0.0, 0.0, 1.0)
     assert profile.target_xyzyaw == (0.06, -0.2, 7.701665, 0.0)
-    assert profile.camera_queue_depth == 32
-    assert profile.synchronized_state_queue_depth == 128
+    assert profile.camera_queue_depth == 1
+    assert profile.synchronized_state_queue_depth == 1
     assert profile.camera_reliability == "reliable"
     assert profile.arm_command_speed_rad_s == 0.5 and profile.arm_physics_speed_rad_s == 0.6
     assert profile.flight_tuning.max_yaw_torque == 1.0
@@ -131,7 +131,7 @@ def test_actuator_reset_and_passive_joint_exclusion():
     robot.data.default_joint_pos = torch.ones(1, 6)
     robot.data.default_joint_vel = torch.zeros(1, 6)
     reset_joints(robot)
-    pos = robot.write_joint_state_to_sim_index.call_args.kwargs["position"]
+    pos = robot.write_joint_state_to_sim_mask.call_args.kwargs["position"]
     assert torch.equal(pos, robot.data.default_joint_pos) and pos is not robot.data.default_joint_pos
     reset_root(robot, (0.06, -0.2, 7.701665, 0.0, 0.0, 0.0, 1.0))
     assert robot.write_root_pose_to_sim_index.call_args.kwargs["root_pose"].shape == (1, 7)
@@ -186,3 +186,18 @@ def test_lidar_tf_setup_failure_detaches_writer_then_shuts_down_ros(monkeypatch)
     with pytest.raises(RuntimeError, match="TF setup"):
         engine.run_scene(Mock(), Mock(), {"rflyarm": Mock()}, Mock(), Mock(), profile)
     assert events.mock_calls[-2:] == [call.lidar().close(), call.bridge().shutdown()]
+
+
+def test_stop_requests_finish_the_current_step_and_restore_handlers():
+    from contextlib import ExitStack
+    import signal
+
+    from simulation.engine.runtime import _stop_on_signal
+
+    original = signal.getsignal(signal.SIGTERM)
+    with ExitStack() as resources:
+        stopping = _stop_on_signal(resources)
+        assert not stopping()
+        signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
+        assert stopping()
+    assert signal.getsignal(signal.SIGTERM) is original

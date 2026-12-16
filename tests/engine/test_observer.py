@@ -1,5 +1,6 @@
 """The experiment preview must work independently of ROS sensor publishing."""
 
+import sys
 from unittest.mock import Mock, call
 
 import numpy as np
@@ -36,10 +37,16 @@ def test_only_complete_jpeg_frames_replace_the_previous_preview(tmp_path, monkey
     # Kit bundles Pillow. A CPU-only test interpreter may omit it.
     image_module = pytest.importorskip("PIL.Image")
 
-    observer = Observer.__new__(Observer)
-    observer.destination = tmp_path / "preview.jpg"
-    observer.deadline = 0.0
-    observer.pump, observer.rgb, observer.gf, observer.transform = Mock(), Mock(), Mock(), Mock()
+    omni, rtx = Mock(), Mock()
+    rep = omni.replicator.core
+    monkeypatch.setitem(sys.modules, "omni", omni)
+    monkeypatch.setitem(sys.modules, "omni.replicator.core", rep)
+    monkeypatch.setitem(sys.modules, "isaaclab_isaacsim.renderers.isaac_rtx_renderer_utils", rtx)
+    monkeypatch.setitem(sys.modules, "pxr", Mock())
+    observer = Observer(Mock(), tmp_path / "preview.jpg")
+    rtx.ensure_rtx_hydra_engine_attached.assert_called_once_with()
+    rep.AnnotatorRegistry.get_annotator.assert_called_once_with("rgb")
+    observer.rgb.attach.assert_called_once_with(observer.product)
     observer.rgb.get_data.side_effect = [np.zeros((9, 16, 4), dtype=np.uint8), np.empty(0)]
     clock = Mock(side_effect=[1, 1.001, 2])
     monkeypatch.setattr("simulation.visualization.observer.time", Mock(monotonic=clock))
@@ -50,6 +57,9 @@ def test_only_complete_jpeg_frames_replace_the_previous_preview(tmp_path, monkey
         assert (image.size, image.mode, image.format) == ((16, 9), "RGB", "JPEG")
     observer.update(pose)  # Too soon to render again.
     observer.update(pose)  # Empty render buffer.
-    assert observer.pump.call_count == 2
+    assert rtx.ensure_isaac_rtx_render_update.call_args_list == [call(force=True), call(force=True)]
     assert observer.destination.read_bytes() == first_frame
     assert list(tmp_path.iterdir()) == [observer.destination]
+    observer.close()
+    observer.rgb.detach.assert_called_once_with()
+    observer.product.destroy.assert_called_once_with()
