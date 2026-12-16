@@ -6,6 +6,7 @@ import math
 
 from pxr import Gf, PhysxSchema, Usd, UsdGeom, UsdPhysics
 
+from simulation.robot.spec import ACTIVE_JOINT_NAMES
 from simulation.world.ceiling_bulb import CEILING_BULB_PATH, CEILING_SOCKET_PATH
 from simulation.world.scene_config import (
     FLIGHT_INITIAL_ROOT_Z_M,
@@ -90,8 +91,27 @@ def report_initial_ground_clearance(stage) -> None:
     )
 
 
-def configure_rflyarm_articulation_physics(stage) -> None:
+def configure_rflyarm_articulation_physics(
+    stage,
+    *,
+    arm_max_joint_velocity_rad_s: float | None = None,
+) -> None:
     """Restore the stable articulation settings from the fourteenth commit."""
+
+    if arm_max_joint_velocity_rad_s is not None:
+        arm_max_joint_velocity_rad_s = float(arm_max_joint_velocity_rad_s)
+        if (
+            not math.isfinite(arm_max_joint_velocity_rad_s)
+            or arm_max_joint_velocity_rad_s <= 0.0
+        ):
+            raise ValueError(
+                "arm_max_joint_velocity_rad_s must be finite and positive"
+            )
+        if arm_max_joint_velocity_rad_s > RFLYARM_MAX_JOINT_VELOCITY_RAD_S:
+            raise ValueError(
+                "arm_max_joint_velocity_rad_s cannot exceed the repository "
+                f"default {RFLYARM_MAX_JOINT_VELOCITY_RAD_S} rad/s"
+            )
 
     root_prim = stage.GetPrimAtPath(RFLYARM_BODY_PRIM_PATH)
     if not root_prim.IsValid() or not root_prim.HasAPI(
@@ -110,7 +130,6 @@ def configure_rflyarm_articulation_physics(stage) -> None:
     )
 
     joint_root = f"{RFLYARM_PRIM_PATH}/Physics"
-    max_velocity_deg_s = math.degrees(RFLYARM_MAX_JOINT_VELOCITY_RAD_S)
     for joint_name, armature in RFLYARM_JOINT_ARMATURE.items():
         joint_path = f"{joint_root}/{joint_name}"
         joint_prim = stage.GetPrimAtPath(joint_path)
@@ -118,18 +137,40 @@ def configure_rflyarm_articulation_physics(stage) -> None:
             raise RuntimeError(f"Rflyarm physics joint is missing: {joint_path}")
         joint_api = PhysxSchema.PhysxJointAPI.Apply(joint_prim)
         joint_api.CreateArmatureAttr().Set(float(armature))
-        joint_api.CreateMaxJointVelocityAttr().Set(max_velocity_deg_s)
+        joint_velocity_rad_s = RFLYARM_MAX_JOINT_VELOCITY_RAD_S
+        # Cap only the five commanded coordinates.  arm_joint4 is a passive
+        # tendon coordinate whose velocity can be the sum of two commanded
+        # joints; applying the single-joint cap to it would fight the tendon.
+        if (
+            arm_max_joint_velocity_rad_s is not None
+            and joint_name in ACTIVE_JOINT_NAMES
+        ):
+            joint_velocity_rad_s = arm_max_joint_velocity_rad_s
+        joint_api.CreateMaxJointVelocityAttr().Set(
+            math.degrees(joint_velocity_rad_s)
+        )
+
+    effective_arm_ceiling = (
+        RFLYARM_MAX_JOINT_VELOCITY_RAD_S
+        if arm_max_joint_velocity_rad_s is None
+        else arm_max_joint_velocity_rad_s
+    )
 
     print(
         "[Rflyarm] restored fourteenth-commit articulation tuning: "
         f"solver={RFLYARM_SOLVER_POSITION_ITERATIONS}/"
         f"{RFLYARM_SOLVER_VELOCITY_ITERATIONS}, "
-        f"max_joint_velocity={RFLYARM_MAX_JOINT_VELOCITY_RAD_S:.1f} rad/s, "
+        f"actuated_arm_max_joint_velocity={effective_arm_ceiling:.3f} rad/s, "
+        f"gripper_max_joint_velocity={RFLYARM_MAX_JOINT_VELOCITY_RAD_S:.1f} rad/s, "
         f"joint_armatures={len(RFLYARM_JOINT_ARMATURE)}"
     )
 
 
-def compose_scene_layout(stage) -> None:
+def compose_scene_layout(
+    stage,
+    *,
+    arm_max_joint_velocity_rad_s: float | None = None,
+) -> None:
     """Reference only authored layout data, excluding saved Kit runtime state."""
 
     if not WORLD_STAGE_USD.is_file():
@@ -177,5 +218,8 @@ def compose_scene_layout(stage) -> None:
         )
     )
     validate_required_prims(stage)
-    configure_rflyarm_articulation_physics(stage)
+    configure_rflyarm_articulation_physics(
+        stage,
+        arm_max_joint_velocity_rad_s=arm_max_joint_velocity_rad_s,
+    )
     report_initial_ground_clearance(stage)

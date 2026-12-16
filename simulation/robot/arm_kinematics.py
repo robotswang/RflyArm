@@ -28,7 +28,7 @@ from simulation.robot.spec import (
 )
 
 
-DEFAULT_URDF_PATH = Path(__file__).resolve().parents[2] / "model" / "urdf" / "flight.urdf"
+from rflyarm.core.assets import URDF_PATH as DEFAULT_URDF_PATH
 
 # The collected flight_flu asset rotates the source model by pi around X.
 _URDF_TO_FLU = np.diag((1.0, -1.0, -1.0))

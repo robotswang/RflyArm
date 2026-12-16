@@ -4,10 +4,10 @@
 from __future__ import annotations
 
 import argparse
-import json
+import errno
 import os
-import re
 import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -19,35 +19,41 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from bulb_removal_hover_il.schema import (
-    DEFAULT_DATASET_NAME,
-    DATASET_CONTRACT,
-    DATASET_FPS,
-    ROBOT_TYPE,
-    is_incompatible_dataset_name,
-    lerobot_features,
+from bulb_removal_hover_il.dataset.collection import (
+    EPISODE_RESULT_SCHEMA as EPISODE_RESULT_SCHEMA,
+    PLATFORM_X_OFFSET_MIN_M as PLATFORM_X_OFFSET_MIN_M,
+    PLATFORM_X_OFFSET_MAX_M as PLATFORM_X_OFFSET_MAX_M,
+    PLATFORM_Y_OFFSET_MIN_M as PLATFORM_Y_OFFSET_MIN_M,
+    PLATFORM_Y_OFFSET_MAX_M as PLATFORM_Y_OFFSET_MAX_M,
+    _committed,
+    _episode_result_path,
+    _manifest_episode_entry,
+    _name,
+    _open_manifest,
+    _read_json_object,
+    _repo_id,
+    _write_json_atomic,
+    build_platform_offset_schedule,
+)
+from bulb_removal_hover_il.schema import DATASET_FPS, DEFAULT_DATASET_NAME
+from bulb_removal_hover_il.hover_control import (
+    HOVER_ARM_SPEED_CANDIDATES_RAD_S,
+    export_hover_arm_speed_config,
+    resolve_hover_arm_speed_config,
 )
 
-DATASET_NAME_PATTERN = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 VIZ_CHOICES = ("kit", "none")
 ROS_SETUP = Path("/opt/ros/humble/setup.bash")
 SYSTEM_PYTHON = Path("/usr/bin/python3")
+PLATFORM_DX_ENV = "RFLYARM_IL_PLATFORM_DX_M"
+PLATFORM_DY_ENV = "RFLYARM_IL_PLATFORM_DY_M"
+CAPTURE_HANDSHAKE_ENV = "RFLYARM_IL_CAPTURE_HANDSHAKE"
+DEFAULT_NOMINAL_EPISODES = 10
+DEFAULT_RANDOM_SEED = 20260827
 
 
 def _root() -> Path:
     return ROOT
-
-
-def _name(value: str) -> str:
-    candidate = str(value).strip()
-    if not candidate or not DATASET_NAME_PATTERN.fullmatch(candidate):
-        raise ValueError("dataset name must contain only letters, digits, dots, underscores, and dashes")
-    if is_incompatible_dataset_name(candidate):
-        raise ValueError(
-            f"dataset name {candidate!r} belongs to a legacy/deprecated hover contract; "
-            "use the v2 dataset name"
-        )
-    return candidate
 
 
 def _dataset_root(dataset_name: str) -> Path:
@@ -58,56 +64,41 @@ def _socket(dataset_name: str) -> Path:
     return _root() / "cache" / f"lerobot_writer_{_name(dataset_name)}.sock"
 
 
-def _repo_id(dataset_name: str) -> str:
-    return f"local/{_name(dataset_name)}"
+def prepare_writer_socket_path(path: Path) -> None:
+    """Remove a stale writer endpoint, refusing to disturb an active writer.
 
+    ``bind_unix`` performs the same check in the writer process, but the
+    launcher must not unlink the endpoint before that process starts: doing so
+    would allow two launchers to bind independent writers to the same dataset.
+    """
 
-def _committed(root: Path) -> int:
-    if not root.exists():
-        return 0
-    info_path = root / "meta" / "info.json"
-    if not info_path.is_file():
-        raise RuntimeError(f"dataset root exists without metadata: {info_path}")
-    payload = json.loads(info_path.read_text(encoding="utf-8"))
-    if not isinstance(payload, dict):
-        raise RuntimeError(f"dataset metadata must be an object: {info_path}")
-    if payload.get("robot_type") != ROBOT_TYPE:
-        raise RuntimeError(
-            f"dataset at {root} has robot_type={payload.get('robot_type')!r}, "
-            f"expected {ROBOT_TYPE!r}; refusing to append"
-        )
-    if int(payload.get("fps", -1)) != DATASET_FPS:
-        raise RuntimeError(
-            f"dataset at {root} has fps={payload.get('fps')!r}, "
-            f"expected {DATASET_FPS}; refusing to append"
-        )
-    features = payload.get("features")
-    if not isinstance(features, dict):
-        raise RuntimeError(f"dataset at {root} has no feature map; refusing to append")
-    expected_features = lerobot_features()
-    for key, expected in expected_features.items():
-        actual = features.get(key)
-        if not isinstance(actual, dict):
+    path = Path(path)
+    if not path.exists() and not path.is_symlink():
+        return
+    try:
+        mode = path.lstat().st_mode
+    except FileNotFoundError:
+        return
+    if not stat.S_ISSOCK(mode):
+        raise RuntimeError(f"writer endpoint is not a socket: {path}")
+
+    probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        probe.settimeout(0.2)
+        probe.connect(str(path))
+    except (ConnectionRefusedError, FileNotFoundError):
+        path.unlink(missing_ok=True)
+    except OSError as error:
+        if error.errno in (errno.ECONNREFUSED, errno.ENOENT):
+            path.unlink(missing_ok=True)
+        else:
             raise RuntimeError(
-                f"dataset at {root} is missing feature {key!r}; refusing to append"
-            )
-        try:
-            actual_shape = tuple(int(value) for value in actual.get("shape", ()))
-        except (TypeError, ValueError) as error:
-            raise RuntimeError(
-                f"dataset at {root} has invalid shape for {key!r}; refusing to append"
+                f"cannot verify writer socket ownership: {path}: {error}"
             ) from error
-        expected_shape = tuple(expected["shape"])
-        if actual_shape != expected_shape or actual.get("names") != expected.get("names"):
-            raise RuntimeError(
-                f"dataset at {root} is not {DATASET_CONTRACT}: feature {key!r} "
-                f"has shape/names={actual_shape}/{actual.get('names')!r}, "
-                f"expected {expected_shape}/{expected.get('names')!r}; refusing to append"
-            )
-    episodes = int(payload.get("total_episodes", 0))
-    if episodes < 0:
-        raise RuntimeError(f"dataset at {root} has negative total_episodes={episodes}")
-    return episodes
+    else:
+        raise RuntimeError(f"an active hover writer already owns socket: {path}")
+    finally:
+        probe.close()
 
 
 def _wait_socket(path: Path, timeout_s: float = 120.0) -> None:
@@ -165,7 +156,9 @@ def _writer_command(dataset_name: str, *, resume: bool) -> list[str]:
 
 def _collector_command(
     dataset_name: str,
-    marker: Path,
+    completion_marker: Path,
+    capture_handshake: Path,
+    episode_result: Path,
     hover_position: tuple[float, float, float],
 ) -> list[str]:
     script = _root() / "scripts" / "record_hover_dataset_node.py"
@@ -182,7 +175,11 @@ def _collector_command(
             "--socket",
             str(_socket(dataset_name)),
             "--completion-marker",
-            str(marker),
+            str(completion_marker),
+            "--capture-handshake",
+            str(capture_handshake),
+            "--episode-result",
+            str(episode_result),
             "--timeout-s",
             "600",
             "--hover-position",
@@ -205,6 +202,31 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--dataset-name", default=DEFAULT_DATASET_NAME)
     parser.add_argument("--viz", choices=VIZ_CHOICES, default="none")
     parser.add_argument("--hover-position", type=float, nargs=3, default=(0.06, -0.2, 7.701665))
+    parser.add_argument(
+        "--arm-speed-rad-s",
+        type=float,
+        choices=HOVER_ARM_SPEED_CANDIDATES_RAD_S,
+        default=None,
+        help="hover-only command speed; approved pilot candidates are 0.5 and 0.3",
+    )
+    parser.add_argument(
+        "--arm-physics-speed-rad-s",
+        type=float,
+        default=None,
+        help="optional PhysX joint-speed ceiling (default: 1.2x command speed)",
+    )
+    parser.add_argument("--seed", type=int, default=DEFAULT_RANDOM_SEED)
+    parser.add_argument(
+        "--nominal-episodes",
+        type=int,
+        default=DEFAULT_NOMINAL_EPISODES,
+        help="number of leading zero-offset episodes",
+    )
+    parser.add_argument(
+        "--no-randomize",
+        action="store_true",
+        help="disable XY initial-pose randomization (recommended for pilot datasets)",
+    )
     return parser
 
 
@@ -213,25 +235,56 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.episodes <= 0:
         parser.error("episodes must be positive")
+    if args.nominal_episodes < 0:
+        parser.error("nominal-episodes must be non-negative")
+    randomize = not args.no_randomize
+    nominal_episodes = (
+        args.episodes
+        if not randomize
+        else min(int(args.nominal_episodes), int(args.episodes))
+    )
     try:
         dataset_name = _name(args.dataset_name)
+        speed_config = resolve_hover_arm_speed_config(
+            command_speed_rad_s=args.arm_speed_rad_s,
+            physics_speed_rad_s=args.arm_physics_speed_rad_s,
+        )
     except ValueError as error:
         parser.error(str(error))
 
+    environment = os.environ.copy()
+    export_hover_arm_speed_config(speed_config, environment)
+
     root = _dataset_root(dataset_name)
     committed = _committed(root)
+    schedule = build_platform_offset_schedule(
+        total_episodes=args.episodes,
+        nominal_episodes=nominal_episodes,
+        seed=args.seed,
+        randomize=randomize,
+    )
+    manifest_path, manifest = _open_manifest(
+        root=root,
+        dataset_name=dataset_name,
+        committed=committed,
+        total_episodes=args.episodes,
+        seed=args.seed,
+        nominal_episodes=nominal_episodes,
+        randomize=randomize,
+        schedule=schedule,
+        speed_config=speed_config,
+    )
+    # Recover/update the manifest before checking whether collection is already
+    # complete.  Otherwise an interruption after the final LeRobot commit but
+    # before the launcher's manifest write leaves a permanently incomplete
+    # dataset that every retry incorrectly treats as finished.
     remaining = args.episodes - committed
     if remaining <= 0:
         print(f"[IL] {dataset_name} already has {committed} episodes", flush=True)
         return 0
-
     socket_path = _socket(dataset_name)
-    if socket_path.exists():
-        if not socket_path.is_socket():
-            raise RuntimeError(f"writer endpoint is not a socket: {socket_path}")
-        socket_path.unlink()
+    prepare_writer_socket_path(socket_path)
 
-    environment = os.environ.copy()
     environment["PYTHONUNBUFFERED"] = "1"
     environment["HF_HOME"] = str(_root() / "cache" / "huggingface")
     environment["HF_DATASETS_CACHE"] = str(_root() / "cache" / "huggingface" / "datasets")
@@ -239,7 +292,11 @@ def main(argv: list[str] | None = None) -> int:
 
     for offset in range(remaining):
         episode_index = committed + offset
-        marker = _root() / "cache" / f"hover_completion_{os.getpid()}_{time.time_ns()}.json"
+        token = f"{os.getpid()}_{time.time_ns()}"
+        completion_marker = _root() / "cache" / f"hover_completion_{token}.json"
+        capture_handshake = _root() / "cache" / f"hover_capture_{token}.json"
+        episode_result = _episode_result_path(root, episode_index)
+        dx, dy = schedule[episode_index]
         writer = collector = simulator = None
         try:
             writer = subprocess.Popen(
@@ -249,13 +306,22 @@ def main(argv: list[str] | None = None) -> int:
             )
             _wait_socket(socket_path)
             collector = subprocess.Popen(
-                _collector_command(dataset_name, marker, tuple(args.hover_position)),
+                _collector_command(
+                    dataset_name,
+                    completion_marker,
+                    capture_handshake,
+                    episode_result,
+                    tuple(args.hover_position),
+                ),
                 cwd=_root().parents[0],
                 env=environment,
                 start_new_session=True,
             )
             simulation_env = environment.copy()
-            simulation_env["RFLYARM_IL_COMPLETION_MARKER"] = str(marker)
+            simulation_env["RFLYARM_IL_COMPLETION_MARKER"] = str(completion_marker)
+            simulation_env[CAPTURE_HANDSHAKE_ENV] = str(capture_handshake)
+            simulation_env[PLATFORM_DX_ENV] = f"{dx:.9f}"
+            simulation_env[PLATFORM_DY_ENV] = f"{dy:.9f}"
             simulator = subprocess.Popen(
                 _simulation_command(args.viz),
                 cwd=_root().parents[0],
@@ -271,15 +337,32 @@ def main(argv: list[str] | None = None) -> int:
             simulator_rc = simulator.wait(timeout=120.0)
             if simulator_rc != 0:
                 return int(simulator_rc)
+            result = _read_json_object(episode_result, label="episode result")
+            entry = _manifest_episode_entry(
+                result=result, schedule=schedule, recovered=False
+            )
+            if int(entry.get("episode_index", -1)) != episode_index:
+                raise RuntimeError(
+                    f"episode result index={result.get('episode_index')!r}, "
+                    f"expected {episode_index}"
+                )
+            episodes = manifest.get("episodes")
+            if not isinstance(episodes, list):
+                raise RuntimeError("collection manifest episode list became invalid")
+            episodes.append(entry)
+            manifest["committed_episodes"] = len(episodes)
+            manifest["updated_at_unix_s"] = time.time()
+            _write_json_atomic(manifest_path, manifest)
             print(f"[IL] committed {episode_index + 1}/{args.episodes}", flush=True)
         finally:
             _terminate(simulator, "simulator")
             _terminate(collector, "collector")
             _terminate(writer, "writer")
-            try:
-                marker.unlink()
-            except FileNotFoundError:
-                pass
+            for path in (completion_marker, capture_handshake):
+                try:
+                    path.unlink()
+                except FileNotFoundError:
+                    pass
     return 0
 
 

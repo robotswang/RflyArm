@@ -1,0 +1,139 @@
+{
+  "frames": {
+    "/arm/joint_velocity": "",
+    "/drone/pose": "map",
+    "/drone/velocity": "map",
+    "/hand_camera/color/image_raw": "hand_camera_optical_frame",
+    "/head_camera/color/image_raw": "head_camera_optical_frame",
+    "/joint_states": "",
+    "/lidar/points": "lidar_link",
+    "/tf": "map"
+  },
+  "graph": {
+    "pub /arm/ee_pos": [
+      "std_msgs/msg/Float64MultiArray",
+      "RELIABLE",
+      "VOLATILE"
+    ],
+    "pub /arm/ee_pos_world": [
+      "std_msgs/msg/Float64MultiArray",
+      "RELIABLE",
+      "VOLATILE"
+    ],
+    "pub /arm/joint_velocity": [
+      "sensor_msgs/msg/JointState",
+      "RELIABLE",
+      "VOLATILE"
+    ],
+    "pub /clock": [
+      "rosgraph_msgs/msg/Clock",
+      "RELIABLE",
+      "VOLATILE"
+    ],
+    "pub /drone/pose": [
+      "geometry_msgs/msg/PoseStamped",
+      "RELIABLE",
+      "VOLATILE"
+    ],
+    "pub /drone/velocity": [
+      "geometry_msgs/msg/TwistStamped",
+      "RELIABLE",
+      "VOLATILE"
+    ],
+    "pub /hand_camera/color/camera_info": [
+      "sensor_msgs/msg/CameraInfo",
+      "BEST_EFFORT",
+      "VOLATILE"
+    ],
+    "pub /hand_camera/color/image_raw": [
+      "sensor_msgs/msg/Image",
+      "BEST_EFFORT",
+      "VOLATILE"
+    ],
+    "pub /hand_camera/depth/camera_info": [
+      "sensor_msgs/msg/CameraInfo",
+      "BEST_EFFORT",
+      "VOLATILE"
+    ],
+    "pub /hand_camera/depth/image_raw": [
+      "sensor_msgs/msg/Image",
+      "BEST_EFFORT",
+      "VOLATILE"
+    ],
+    "pub /head_camera/color/camera_info": [
+      "sensor_msgs/msg/CameraInfo",
+      "BEST_EFFORT",
+      "VOLATILE"
+    ],
+    "pub /head_camera/color/image_raw": [
+      "sensor_msgs/msg/Image",
+      "BEST_EFFORT",
+      "VOLATILE"
+    ],
+    "pub /head_camera/depth/camera_info": [
+      "sensor_msgs/msg/CameraInfo",
+      "BEST_EFFORT",
+      "VOLATILE"
+    ],
+    "pub /head_camera/depth/image_raw": [
+      "sensor_msgs/msg/Image",
+      "BEST_EFFORT",
+      "VOLATILE"
+    ],
+    "pub /joint_states": [
+      "sensor_msgs/msg/JointState",
+      "RELIABLE",
+      "VOLATILE"
+    ],
+    "pub /lidar/points": [
+      "sensor_msgs/msg/PointCloud2",
+      "RELIABLE",
+      "VOLATILE"
+    ],
+    "pub /task/states": [
+      "std_msgs/msg/String",
+      "RELIABLE",
+      "VOLATILE"
+    ],
+    "pub /tf": [
+      "tf2_msgs/msg/TFMessage",
+      "RELIABLE",
+      "VOLATILE"
+    ],
+    "pub /tf_static": [
+      "tf2_msgs/msg/TFMessage",
+      "RELIABLE",
+      "TRANSIENT_LOCAL"
+    ],
+    "sub /arm/cmd_ee_pos": [
+      "std_msgs/msg/Float64MultiArray",
+      "RELIABLE",
+      "VOLATILE"
+    ],
+    "sub /arm/cmd_joint_vel": [
+      "sensor_msgs/msg/JointState",
+      "RELIABLE",
+      "VOLATILE"
+    ],
+    "sub /drone/cmd_pose": [
+      "geometry_msgs/msg/PoseStamped",
+      "RELIABLE",
+      "VOLATILE"
+    ],
+    "sub /drone/cmd_vel": [
+      "geometry_msgs/msg/TwistStamped",
+      "RELIABLE",
+      "VOLATILE"
+    ],
+    "sub /joint_command": [
+      "sensor_msgs/msg/JointState",
+      "RELIABLE",
+      "VOLATILE"
+    ],
+    "sub /task/command": [
+      "std_msgs/msg/String",
+      "RELIABLE",
+      "VOLATILE"
+    ]
+  }
+}

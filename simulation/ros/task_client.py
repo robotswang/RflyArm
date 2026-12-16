@@ -6,9 +6,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 import json
 import math
-import os
-from pathlib import Path
-import signal
 import subprocess
 import time
 from typing import Any, Callable, Iterable
@@ -39,8 +36,8 @@ from simulation.robot.spec import (
 from simulation.ros.contract import DEFAULT_PUBLISH_CONFIG, FRAMES, TOPICS
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-SIMULATION_LAUNCHER = PROJECT_ROOT / "run_simulation.py"
+from rflyarm.launch.process import PROJECT_ROOT, SIMULATION_LAUNCHER as SIMULATION_LAUNCHER, start_simulator, stop_simulator
+
 STARTUP_TIMEOUT_S = 300.0
 COMMAND_TIMEOUT_S = 300.0
 ACTIVE_ARM_JOINT_NAMES = ROBOT_ACTIVE_JOINT_NAMES
@@ -739,35 +736,6 @@ class RflyarmTaskClient(Node):
             ),
             f"bulb state in {sorted(expected)}",
         )
-
-
-def start_simulator() -> subprocess.Popen:
-    """Start the fixed public launcher without obsolete command-line flags."""
-
-    if not SIMULATION_LAUNCHER.is_file() or not os.access(SIMULATION_LAUNCHER, os.X_OK):
-        raise FileNotFoundError(f"Simulation launcher not found: {SIMULATION_LAUNCHER}")
-    return subprocess.Popen(
-        [str(SIMULATION_LAUNCHER)],
-        cwd=PROJECT_ROOT,
-        start_new_session=True,
-    )
-
-
-def stop_simulator(simulator: subprocess.Popen | None) -> None:
-    if simulator is None or simulator.poll() is not None:
-        return
-    try:
-        os.killpg(simulator.pid, signal.SIGTERM)
-    except ProcessLookupError:
-        return
-    try:
-        simulator.wait(timeout=10.0)
-    except subprocess.TimeoutExpired:
-        try:
-            os.killpg(simulator.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        simulator.wait()
 
 
 __all__ = [

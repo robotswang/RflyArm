@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -20,6 +21,53 @@ DEFAULT_CARTESIAN_MAX_LINEAR_ACCELERATION_M_S2 = 0.50
 DEFAULT_CARTESIAN_MAX_ANGULAR_VELOCITY_RAD_S = 0.65
 DEFAULT_CARTESIAN_MAX_ANGULAR_ACCELERATION_RAD_S2 = 1.20
 _REPEATED_CARTESIAN_POSITION_TOLERANCE_M = 1.0e-9
+DEFAULT_ARM_COMMAND_SPEED_RAD_S = 1.0
+
+
+@dataclass(frozen=True, slots=True)
+class CartesianTrajectoryLimits:
+    """SI-unit Cartesian limits derived from a joint command speed cap."""
+
+    max_linear_velocity_m_s: float
+    max_linear_acceleration_m_s2: float
+    max_angular_velocity_rad_s: float
+    max_angular_acceleration_rad_s2: float
+    time_scale: float
+
+
+def cartesian_limits_for_arm_speed(
+    max_arm_speed_rad_s: float,
+) -> CartesianTrajectoryLimits:
+    """Scale Cartesian velocity and acceleration with the arm speed.
+
+    Velocity scales linearly and acceleration quadratically.  This preserves
+    the shape of a quintic trajectory under a uniform time dilation: halving
+    the hover arm speed doubles the planned duration without retaining the
+    original high acceleration.  Speeds above the repository default do not
+    raise the proven Cartesian limits.
+    """
+
+    speed = float(max_arm_speed_rad_s)
+    if not math.isfinite(speed) or speed <= 0.0:
+        raise ValueError("max_arm_speed_rad_s must be finite and positive")
+    scale = min(1.0, speed / DEFAULT_ARM_COMMAND_SPEED_RAD_S)
+    acceleration_scale = scale * scale
+    return CartesianTrajectoryLimits(
+        max_linear_velocity_m_s=(
+            DEFAULT_CARTESIAN_MAX_LINEAR_VELOCITY_M_S * scale
+        ),
+        max_linear_acceleration_m_s2=(
+            DEFAULT_CARTESIAN_MAX_LINEAR_ACCELERATION_M_S2 * acceleration_scale
+        ),
+        max_angular_velocity_rad_s=(
+            DEFAULT_CARTESIAN_MAX_ANGULAR_VELOCITY_RAD_S * scale
+        ),
+        max_angular_acceleration_rad_s2=(
+            DEFAULT_CARTESIAN_MAX_ANGULAR_ACCELERATION_RAD_S2
+            * acceleration_scale
+        ),
+        time_scale=scale,
+    )
 
 
 def cartesian_start_pose(
@@ -154,11 +202,14 @@ class CartesianQuinticTrajectory(SynchronizedQuinticTrajectory):
 
 
 __all__ = [
+    "CartesianTrajectoryLimits",
     "CartesianQuinticTrajectory",
+    "DEFAULT_ARM_COMMAND_SPEED_RAD_S",
     "DEFAULT_CARTESIAN_MAX_ANGULAR_ACCELERATION_RAD_S2",
     "DEFAULT_CARTESIAN_MAX_ANGULAR_VELOCITY_RAD_S",
     "DEFAULT_CARTESIAN_MAX_LINEAR_ACCELERATION_M_S2",
     "DEFAULT_CARTESIAN_MAX_LINEAR_VELOCITY_M_S",
     "SynchronizedQuinticTrajectory",
+    "cartesian_limits_for_arm_speed",
     "cartesian_start_pose",
 ]

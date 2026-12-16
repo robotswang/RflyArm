@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import math
+
 import torch
 
 import isaaclab.utils.math as math_utils
 from isaaclab_contrib.controllers.lee_controller_utils import compute_desired_orientation
 
 
+from simulation.robot.flight_velocity import FlightVelocityControl
+
 CONTROL_TO_BODY_QUAT_XYZW = (0.0, 0.0, 0.0, 1.0)
 
-class FlightController:
-    """Track a world-frame ``(x, y, z, yaw)`` target with a body wrench.
+class FlightController(FlightVelocityControl):
+    """Track pose or prioritized six-component world-frame velocity targets.
 
     Flight's PhysX articulation root is ``flight_base``.  Flight state is
     read from that rigid body rather than from ``robot.data.root_*``.
@@ -61,9 +65,9 @@ class FlightController:
         self.max_downward_acceleration = 3.5
         # The six rotors have much less yaw authority than roll/pitch authority
         # because yaw comes only from reaction torque (k_m/k_f = 0.02 m).  An
-        # unbounded 90-degree yaw step saturates alternating rotors and turns
-        # the requested yaw torque into excess collective thrust.  Keep the
-        # command inside the approximately 21 N*m hover allocation envelope.
+        # unbounded yaw step saturates alternating rotors. Bound the request;
+        # the actuator allocator further desaturates all torques to preserve
+        # collective thrust inside the actual rotor-force envelope.
         self.max_yaw_torque = 20.0
         self.rotation_matrix_buffer = torch.zeros((robot.num_instances, 3, 3), device=self.device)
         self.control_to_body_quaternion = torch.tensor(
@@ -72,6 +76,39 @@ class FlightController:
             dtype=torch.float32,
         ).reshape(1, 4).repeat(robot.num_instances, 1)
         self.platform_lock = platform_lock
+        self.control_mode = "position"
+        self.velocity_command_timeout_s = 0.5
+        self.max_yaw_rate = 1.0
+        self.max_yaw_acceleration = 1.5
+        self.stop_speed = 0.05
+        self.stop_angular_speed = 0.08
+        self.velocity_target = torch.zeros_like(self.command[:, :3])
+        self.velocity_reference = torch.zeros_like(self.velocity_target)
+        self.yaw_rate_target = 0.0
+        self.yaw_rate_reference = torch.zeros_like(self.command[:, 3])
+        self._velocity_received_at: float | None = None
+        self._zero_velocity_active = False
+        self.velocity_control_mode = "linear"
+        self.max_roll_pitch_rate = 0.5
+        self.max_angular_acceleration = 1.5
+        self.max_rate_control_tilt = math.radians(10.0)
+        self.max_rate_horizontal_speed = 0.8
+        self.max_rate_horizontal_distance = 0.75
+        self._angular_start_position = torch.zeros_like(self.velocity_target[:, :2])
+        self.angular_recovery_reason = ""
+        self.angular_velocity_target = torch.zeros_like(self.velocity_target)
+        self.angular_velocity_reference = torch.zeros_like(self.velocity_target)
+        self.angular_velocity_integral = torch.zeros_like(self.velocity_target)
+        self.rate_gain = self.k_angvel.clone()
+        self.rate_integral_gain = torch.tensor((250.0, 250.0, 15.0), device=self.device)
+        self.rate_integral_limit = torch.tensor((0.03, 0.03, 0.5), device=self.device)
+        self._angular_recovery = False
+        # Keep a bounded attitude cascade during tilt recovery. Hand back to
+        # the original pose/linear path only after remaining level and slow.
+        self._bounded_attitude_control = False
+        self._recovery_rate_reference = torch.zeros_like(self.velocity_target)
+        self._stopped_duration = 0.0
+        self._level_duration = 0.0
 
     def _to_torch(self, array) -> torch.Tensor:
         value = getattr(array, "torch", array)
@@ -80,6 +117,16 @@ class FlightController:
     @property
     def mass_kg(self) -> float:
         return float(self.mass[0].item())
+
+    @property
+    def preserve_collective_thrust(self) -> bool:
+        """Use collective-priority allocation after entering angular control.
+
+        The legacy pose gains were tuned with the original motor clipping.
+        Keep that allocation until angular priority enables the bounded
+        attitude cascade; those two changes must be used together.
+        """
+        return self._bounded_attitude_control
 
     @property
     def target_position(self) -> torch.Tensor:
@@ -101,6 +148,13 @@ class FlightController:
             device=self.device,
             dtype=torch.float32,
         )
+        if new_position.shape != (3,) or not torch.isfinite(new_position).all() or not math.isfinite(yaw):
+            raise ValueError("position must contain three finite values and yaw must be finite")
+        if self.control_mode != "position":
+            self.position_integral.zero_()
+        if self.velocity_control_mode == "angular":
+            self._recovery_rate_reference.copy_(self.state()[3])
+        self._cancel_velocity_control()
         changed_axes = torch.abs(self.command[:, :3] - new_position) > 1.0e-6
         integral_decay = torch.where(
             changed_axes,
@@ -123,6 +177,9 @@ class FlightController:
         if self.platform_locked:
             return
         locked_pose = self.platform_lock.lock()
+        self._cancel_velocity_control()
+        self._recovery_rate_reference.zero_()
+        self.angular_velocity_integral.zero_()
         self.command[:, :2] = locked_pose[:, :2]
         self.position_integral.zero_()
 
@@ -134,6 +191,9 @@ class FlightController:
         if not self.platform_locked:
             return
         current_pose = self.platform_lock.unlock()
+        self._cancel_velocity_control()
+        self._recovery_rate_reference.zero_()
+        self.angular_velocity_integral.zero_()
         self.command[:, :3] = current_pose[:, :3]
         self.position_integral.zero_()
 
@@ -154,28 +214,66 @@ class FlightController:
         rotation = math_utils.matrix_from_quat(quaternion)
         return rotation[:, :, 2]
 
+    def _rate_torque(self, reference_b, actual_b, limits):
+        error = reference_b - actual_b
+        candidate = (self.angular_velocity_integral + error * self.dt).clamp(
+            -self.rate_integral_limit, self.rate_integral_limit
+        )
+        raw = self.rate_gain * error + self.rate_integral_gain * candidate
+        # Do not accumulate further error toward an already saturated torque.
+        outward = (raw.abs() > limits) & (raw * error > 0)
+        self.angular_velocity_integral.copy_(torch.where(outward, self.angular_velocity_integral, candidate))
+        return (self.rate_gain * error + self.rate_integral_gain * self.angular_velocity_integral).clamp(-limits, limits)
+
     def compute(self) -> torch.Tensor:
         position, quaternion, linear_velocity_w, angular_velocity_b = self.state()
+        if self._bounded_attitude_control and self.velocity_control_mode == "linear":
+            # Hand back to the proven pose/translation controller only after
+            # recovery has remained near level and slow. Continuing the rate
+            # recovery loop indefinitely can sustain small motor oscillations.
+            near_hover = (
+                bool(torch.all(self.control_up_axis_world(quaternion)[:, 2] > math.cos(math.radians(2.0))))
+                and bool(torch.all(torch.linalg.vector_norm(linear_velocity_w[:, :2], dim=1) < 0.4))
+                and bool(torch.all(torch.linalg.vector_norm(angular_velocity_b, dim=1) < 0.15))
+            )
+            self._level_duration = self._level_duration + self.dt if near_hover else 0.0
+            if self._level_duration >= 0.3:
+                self._bounded_attitude_control = False
+                self.angular_velocity_integral.zero_()
+                self._recovery_rate_reference.zero_()
+        if self.control_mode == "velocity" and self.velocity_control_mode == "angular":
+            reason = ""
+            if torch.any(self.control_up_axis_world(quaternion)[:, 2] < math.cos(self.max_rate_control_tilt)):
+                reason = "tilt limit"
+            elif torch.any(torch.linalg.vector_norm(linear_velocity_w[:, :2], dim=1) >= self.max_rate_horizontal_speed):
+                reason = "horizontal speed limit"
+            elif torch.any(torch.linalg.vector_norm(position[:, :2] - self._angular_start_position, dim=1) >= self.max_rate_horizontal_distance):
+                reason = "horizontal distance limit"
+            if reason:
+                self._angular_recovery = True
+                self.angular_recovery_reason = reason
+                self._brake()
+        if self.control_mode != "position":
+            desired_velocity_w = self._velocity_step(
+                position, quaternion, linear_velocity_w, angular_velocity_b
+            )
+        else:
+            desired_velocity_w = self._limit_velocity(
+                self.k_pos * (self.command[:, :3] - position)
+            )
         position_error = self.command[:, :3] - position
 
-        if not self.platform_locked:
+        if not self.platform_locked and self.control_mode == "position":
             in_band = torch.linalg.vector_norm(position_error, dim=1) < self.integral_band
             self.position_integral[in_band] += position_error[in_band] * self.dt
             self.position_integral[~in_band] = 0.0
         self.position_integral.clamp_(-self.integral_limit, self.integral_limit)
 
-        desired_velocity_w = self.k_pos * position_error
-        horizontal_velocity = desired_velocity_w[:, :2]
-        horizontal_speed = torch.linalg.vector_norm(horizontal_velocity, dim=1, keepdim=True)
-        horizontal_velocity_scale = torch.clamp(
-            self.max_horizontal_velocity / torch.clamp(horizontal_speed, min=1.0e-6),
-            max=1.0,
-        )
-        desired_velocity_w[:, :2] = horizontal_velocity * horizontal_velocity_scale
-        desired_velocity_w[:, 2].clamp_(-self.max_vertical_velocity, self.max_vertical_velocity)
-
+        velocity_gain = self.k_vel.clone()
+        if self._bounded_attitude_control and self.velocity_control_mode == "linear":
+            velocity_gain[:2] = 2.0
         desired_acceleration_w = (
-            self.k_vel * (desired_velocity_w - linear_velocity_w)
+            velocity_gain * (desired_velocity_w - linear_velocity_w)
             + self.k_int * self.position_integral
         )
 
@@ -195,6 +293,18 @@ class FlightController:
         desired_force_w = self.mass[:, None] * desired_acceleration_w
 
         thrust_axis_w = self.control_up_axis_world(quaternion)
+        if self.control_mode == "velocity" and self.velocity_control_mode == "angular":
+            # Four independent actuator channels: collective thrust plus three
+            # body torques. Here collective thrust prioritizes vertical speed.
+            # Horizontal acceleration necessarily follows the current tilt.
+            total_thrust = (desired_force_w[:, 2] / thrust_axis_w[:, 2].clamp(min=0.2)).clamp(min=0.0)
+            desired_rate_b = math_utils.quat_apply_inverse(quaternion, self.angular_velocity_reference)
+            torque = self._rate_torque(desired_rate_b, angular_velocity_b,
+                                      angular_velocity_b.new_tensor((50.0, 50.0, self.max_yaw_torque)))
+            wrench = torch.zeros((self.robot.num_instances, 6), device=self.device)
+            wrench[:, 2] = total_thrust
+            wrench[:, 3:] = torque
+            return wrench
         total_thrust = torch.sum(desired_force_w * thrust_axis_w, dim=1).clamp(min=0.0)
         desired_control_quaternion = compute_desired_orientation(
             desired_force_w, self.command[:, 3], self.rotation_matrix_buffer
@@ -209,7 +319,22 @@ class FlightController:
         rotation_error = 0.5 * torch.stack(
             (-skew[:, 1, 2], skew[:, 0, 2], -skew[:, 0, 1]), dim=1
         )
-        torque = -self.k_rot * rotation_error - self.k_angvel * angular_velocity_b
+        desired_angular_velocity_w = torch.zeros_like(angular_velocity_b)
+        desired_angular_velocity_w[:, 2] = self.yaw_rate_reference
+        desired_angular_velocity_b = math_utils.quat_apply_inverse(quaternion, desired_angular_velocity_w)
+        torque = -self.k_rot * rotation_error - self.k_angvel * (angular_velocity_b - desired_angular_velocity_b)
+        if self._bounded_attitude_control:
+            # Returning from sustained tilt is a large attitude step. Bound
+            # the recovery rate and torque so motor lag cannot amplify the
+            # old high-gain pose controller into an attitude oscillation.
+            rate_limit = angular_velocity_b.new_tensor((0.6, 0.6, 0.3))
+            acceleration_limit = angular_velocity_b.new_tensor((3.0, 3.0, 0.5)) * self.dt
+            recovery_rate = (desired_angular_velocity_b - 2.4 * rotation_error).clamp(-rate_limit, rate_limit)
+            self._recovery_rate_reference += (recovery_rate - self._recovery_rate_reference).clamp(
+                -acceleration_limit, acceleration_limit
+            )
+            torque = self.rate_gain * (self._recovery_rate_reference - angular_velocity_b)
+            torque[:, :2].clamp_(-10.0, 10.0)
         torque[:, 2].clamp_(-self.max_yaw_torque, self.max_yaw_torque)
 
         wrench = torch.zeros((self.robot.num_instances, 6), device=self.device)

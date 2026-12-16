@@ -3,8 +3,10 @@
 /outputs/
 /cache/
 
-# Local-only test suite.
-/tests/
+# Version Python regressions, keep generated fixtures local.
+/tests/*
+!/tests/test_*.py
+!/tests/conftest.py
 
 # Python-generated artifacts.
 __pycache__/

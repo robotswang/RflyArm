@@ -27,8 +27,6 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 HOVER_SIMULATION_LAUNCHER = Path(__file__).resolve().with_name(
     "run_hover_simulation.py"
 )
-ROS_SETUP = Path("/opt/ros/humble/setup.bash")
-ROS_PYTHON = Path("/usr/bin/python3")
 ROS_BOOTSTRAP_MARKER = "RFLYARM_IL_HOVER_REMOVE_ONCE_ROS_BOOTSTRAPPED"
 INITIAL_AIRBORNE_POSE_ENV = "RFLYARM_INITIAL_AIRBORNE_POSE"
 # The marker is deliberately opt-in.  The normal hover-remove-once entrypoint
@@ -36,15 +34,18 @@ INITIAL_AIRBORNE_POSE_ENV = "RFLYARM_INITIAL_AIRBORNE_POSE"
 # each collection run when it needs an inter-process completion signal.
 COMPLETION_MARKER_ENV = "RFLYARM_IL_COMPLETION_MARKER"
 COMPLETION_MARKER_SCHEMA = "rflyarm_il_hover_remove_once_completion_v1"
+CAPTURE_HANDSHAKE_ENV = "RFLYARM_IL_CAPTURE_HANDSHAKE"
+CAPTURE_HANDSHAKE_SCHEMA = "rflyarm_il_capture_handshake_v1"
+CAPTURE_HANDSHAKE_TIMEOUT_S = 120.0
 PLATFORM_DX_ENV = "RFLYARM_IL_PLATFORM_DX_M"
 PLATFORM_DY_ENV = "RFLYARM_IL_PLATFORM_DY_M"
 VIZ_ENV = "RFLYARM_IL_VIZ"
 VIZ_CHOICES = ("kit", "none")
 
-PLATFORM_X_OFFSET_MIN_M = -0.005
-PLATFORM_X_OFFSET_MAX_M = 0.005
-PLATFORM_Y_OFFSET_MIN_M = -0.010
-PLATFORM_Y_OFFSET_MAX_M = 0.0
+PLATFORM_X_OFFSET_MIN_M = -0.03
+PLATFORM_X_OFFSET_MAX_M = 0.03
+PLATFORM_Y_OFFSET_MIN_M = -0.05
+PLATFORM_Y_OFFSET_MAX_M = 0.05
 
 
 def _platform_offset_from_environment() -> tuple[float, float]:
@@ -92,6 +93,61 @@ def _completion_marker_path() -> Path | None:
     if not value:
         return None
     return Path(value).expanduser()
+
+
+def _capture_handshake_path() -> Path | None:
+    """Return the opt-in capture-handshake path configured by the launcher."""
+
+    value = os.environ.get(CAPTURE_HANDSHAKE_ENV, "").strip()
+    if not value:
+        return None
+    return Path(value).expanduser()
+
+
+def _read_json_object(path: Path, *, label: str) -> dict[str, object] | None:
+    """Read an atomically published JSON object, or return ``None`` if absent."""
+
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, json.JSONDecodeError) as error:
+        raise RuntimeError(f"invalid {label}: {path}") from error
+    if not isinstance(payload, dict):
+        raise RuntimeError(f"{label} must contain a JSON object: {path}")
+    return payload
+
+
+def _write_json_atomic(path: Path, payload: dict[str, object]) -> None:
+    """Write a small JSON protocol document without exposing partial data."""
+
+    temporary_path: Path | None = None
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent), text=True
+        )
+        temporary_path = Path(temporary_name)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            json.dump(payload, stream, ensure_ascii=False, sort_keys=True)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary_path, path)
+        temporary_path = None
+    finally:
+        if temporary_path is not None:
+            try:
+                temporary_path.unlink()
+            except FileNotFoundError:
+                pass
+
+
+def _capture_metric_window(client: object | None, *, active: bool) -> None:
+    """Enable or disable collection-only disturbance metric accumulation."""
+
+    if client is not None and hasattr(client, "capture_metrics_active"):
+        setattr(client, "capture_metrics_active", bool(active))
 
 
 def _finite_or_none(value: object) -> float | None:
@@ -170,6 +226,18 @@ def _write_completion_marker(
         "written_at_unix_s": time.time(),
     }
 
+    if client is not None:
+        metric_names = (
+            "maximum_platform_position_error_m",
+            "maximum_platform_linear_speed_m_s",
+            "maximum_platform_angular_speed_rad_s",
+            "maximum_position_deviation_m",
+        )
+        payload["metrics"] = {
+            name: _finite_or_none(getattr(client, name, None))
+            for name in metric_names
+        }
+
     temporary_path: Path | None = None
     try:
         marker_path.parent.mkdir(parents=True, exist_ok=True)
@@ -211,60 +279,20 @@ def _configure_visualizer_from_cli(argv: list[str]) -> str:
     return mode
 
 
-def _bootstrap_ros() -> None:
-    """Re-exec through ROS 2 Humble, matching the simulator's ROS runtime."""
-
-    if os.environ.get(ROS_BOOTSTRAP_MARKER) == "1":
-        return
-    if not ROS_SETUP.is_file():
-        raise FileNotFoundError(f"ROS 2 Humble setup not found: {ROS_SETUP}")
-    if not ROS_PYTHON.is_file():
-        raise FileNotFoundError(f"System Python not found: {ROS_PYTHON}")
-
-    environment = os.environ.copy()
-    for name in (
-        "PYTHONPATH",
-        "ROS_DISTRO",
-        "AMENT_PREFIX_PATH",
-        "COLCON_PREFIX_PATH",
-        "RMW_IMPLEMENTATION",
-        "LD_LIBRARY_PATH",
-        "VIRTUAL_ENV",
-        "CONDA_PREFIX",
-    ):
-        environment.pop(name, None)
-    environment[ROS_BOOTSTRAP_MARKER] = "1"
-    command = [
-        "/usr/bin/bash",
-        "-c",
-        'set -e; source "$1"; shift; exec "$@"',
-        "run_hover_remove_once.py",
-        str(ROS_SETUP),
-        str(ROS_PYTHON),
-        str(Path(__file__).resolve()),
-    ]
-    os.execve(command[0], command, environment)
-
-
-# The script is located two directories below the RflyArm project root.  Add the
-# root before importing ``simulation`` because Python otherwise puts only this
-# script's directory on sys.path when invoked by absolute path.
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 if __name__ == "__main__" and os.environ.get(ROS_BOOTSTRAP_MARKER) != "1":
     _configure_visualizer_from_cli(sys.argv[1:])
 
-_bootstrap_ros()
+if __name__ == "__main__":
+    from rflyarm.launch.bootstrap import bootstrap_ros
+    bootstrap_ros(__file__, ROS_BOOTSTRAP_MARKER)
 
 import rclpy
+from rflyarm.launch.bootstrap import ROS_PYTHON
 
-from simulation.ros.task_client import RflyarmTaskClient, stop_simulator
-from simulation.robot.spec import (
-    GRIPPER_MAX_ANGLE_RAD,
-    GRIPPER_NORMALIZED_MAX,
-    GRIPPER_NORMALIZED_MIN,
-)
+from simulation.ros.task_client import stop_simulator
 
 
 def start_hover_simulator() -> subprocess.Popen:
@@ -294,7 +322,6 @@ HOVER_QUATERNION_TOLERANCE = 0.01
 HOVER_SPEED_LIMIT_M_S = 0.01
 HOVER_ANGULAR_SPEED_LIMIT_RAD_S = 0.02
 HOVER_STABLE_DURATION_S = 0.20
-BULB_RELEASE_STROKE_DEG = 180.0
 SUCCESS_ROTATION_DEG = 30.0
 
 
@@ -316,29 +343,17 @@ ROTATION_START_TARGET = (
 ROTATION_END_TARGET = GRASP_TARGET
 ROTATION_POSITION = ROTATION_END_TARGET[:3]
 
-ARM_POSITION_TOLERANCE_M = 0.010
-ARM_ANGLE_TOLERANCE_RAD = 0.03
-ARM_LINEAR_SPEED_LIMIT_M_S = 0.002
-ARM_ANGULAR_SPEED_LIMIT_RAD_S = 0.02
-ARM_STABLE_DURATION_S = 0.20
-
-GRIPPER_CLOSED_ANGLE_MAX_RAD = -0.40
-GRIPPER_CONTACT_TORQUE_N_M = 3.6
-GRIPPER_CLOSE_SPEED_LIMIT_RAD_S = 0.02
-GRIPPER_CLOSE_STABLE_DURATION_S = 0.30
-GRIPPER_OPEN_ANGLE_TOLERANCE_RAD = 0.05
-GRIPPER_OPEN_SPEED_LIMIT_RAD_S = 0.01
-GRIPPER_OPEN_STABLE_DURATION_S = 0.20
+from tasks.bulb_removal.sequence import SingleStrokeClient
 
 
-def _wrapped_angle_delta(current: float, previous: float) -> float:
-    """Return a signed angle difference in ``[-pi, pi]``."""
-
-    return math.atan2(math.sin(current - previous), math.cos(current - previous))
-
-
-class HoverRemoveOnceClient(RflyarmTaskClient):
+class HoverRemoveOnceClient(SingleStrokeClient):
     """ROS client for exactly one free-hover removal stroke."""
+
+    pregrasp = PREGRASP_TARGET
+    grasp = GRASP_TARGET
+    rotation_start = ROTATION_START_TARGET
+    rotation_end = ROTATION_END_TARGET
+    minimum_rotation_deg = SUCCESS_ROTATION_DEG
 
     def __init__(self, simulator=None) -> None:
         self._monitored_position: tuple[float, float, float] | None = None
@@ -356,77 +371,44 @@ class HoverRemoveOnceClient(RflyarmTaskClient):
         self._previous_gripper_sample: tuple[float, float] | None = None
         self.joint_efforts: dict[str, float] = {}
         self.rotation_transmission_samples: list[tuple[float, float, float]] = []
+        self.maximum_platform_position_error_m = 0.0
+        self.maximum_platform_linear_speed_m_s = 0.0
+        self.maximum_platform_angular_speed_rad_s = 0.0
+        self.capture_metrics_active = False
         super().__init__("rflyarm_il_hover_remove_once", simulator=simulator)
 
-    def _joint_callback(self, message) -> None:
-        """Track physical gripper speed and measured actuator effort."""
+    def _drone_callback(self, message) -> None:
+        """Track episode-level platform disturbance for the manifest."""
 
-        super()._joint_callback(message)
-        self.joint_efforts = {
-            str(name): float(effort)
-            for name, effort in zip(message.name, message.effort)
-            if math.isfinite(float(effort))
-        }
-        if "gripper" not in self.joint_positions:
+        super()._drone_callback(message)
+        if not self.capture_metrics_active:
             return
-        stamp_s = self._stamp_seconds(message.header.stamp)
-        angle = float(self.joint_positions["gripper"])
-        previous = self._previous_gripper_sample
-        if previous is not None:
-            previous_time, previous_angle = previous
-            elapsed = stamp_s - previous_time
-            if elapsed > 1.0e-9:
-                self.gripper_angle_speed_rad_s = (angle - previous_angle) / elapsed
-        self._previous_gripper_sample = (stamp_s, angle)
-
-    def _ee_callback(self, message) -> None:
-        """Track body-frame TCP speeds and constant-position rotation error."""
-
-        super()._ee_callback(message)
-        if self.sim_time_s is not None and self.ee_position is not None:
-            pose = tuple(float(value) for value in self.ee_position)
-            previous = self._previous_tcp_sample
-            if previous is not None:
-                previous_time, previous_pose = previous
-                elapsed = float(self.sim_time_s) - previous_time
-                if elapsed > 1.0e-9:
-                    self.tcp_linear_speed_m_s = math.sqrt(
-                        sum(
-                            ((current - old) / elapsed) ** 2
-                            for current, old in zip(pose[:3], previous_pose[:3])
-                        )
-                    )
-                    self.tcp_angular_speed_rad_s = math.sqrt(
-                        sum(
-                            (
-                                _wrapped_angle_delta(current, old) / elapsed
-                            )
-                            ** 2
-                            for current, old in zip(pose[3:], previous_pose[3:])
-                        )
-                    )
-                else:
-                    # A duplicate simulation timestamp is not evidence of a
-                    # settled TCP; require a fresh timed sample next time.
-                    self.tcp_linear_speed_m_s = math.inf
-                    self.tcp_angular_speed_rad_s = math.inf
-            self._previous_tcp_sample = (float(self.sim_time_s), pose)
-
-        if self._monitored_position is None or self.ee_position is None:
-            return
-        deviation = math.sqrt(
-            sum(
-                (actual - expected) ** 2
-                for actual, expected in zip(
-                    self.ee_position[:3], self._monitored_position
-                )
+        position = message.pose.position
+        error = math.dist(
+            (float(position.x), float(position.y), float(position.z)),
+            HOVER_PLATFORM_POSITION,
+        )
+        if math.isfinite(error):
+            self.maximum_platform_position_error_m = max(
+                self.maximum_platform_position_error_m, error
             )
-        )
-        self.maximum_position_deviation_m = max(
-            self.maximum_position_deviation_m,
-            deviation,
-        )
-        self.position_deviation_samples += 1
+
+    def _velocity_callback(self, message) -> None:
+        """Track maximum measured platform linear and angular speeds."""
+
+        super()._velocity_callback(message)
+        if not self.capture_metrics_active:
+            return
+        if self.drone_linear_velocity is not None:
+            speed = math.sqrt(sum(value * value for value in self.drone_linear_velocity))
+            self.maximum_platform_linear_speed_m_s = max(
+                self.maximum_platform_linear_speed_m_s, speed
+            )
+        if self.drone_angular_velocity is not None:
+            speed = math.sqrt(sum(value * value for value in self.drone_angular_velocity))
+            self.maximum_platform_angular_speed_rad_s = max(
+                self.maximum_platform_angular_speed_rad_s, speed
+            )
 
     def _wait_for_initial_hover(self) -> None:
         """Require a fresh, continuously stable free-hover state."""
@@ -516,306 +498,94 @@ class HoverRemoveOnceClient(RflyarmTaskClient):
             f"stable={HOVER_STABLE_DURATION_S:.2f} s"
         )
 
-    def _wait_for_arm_ready(
-        self,
-        target: tuple[float, ...],
-        *,
-        after_sequence: int,
-        label: str,
-    ) -> None:
-        stable_since_s: float | None = None
-        last_ee_sequence = after_sequence
-        last = (math.inf, math.inf, math.inf, math.inf, 0.0)
+    def _synchronize_capture_start(self) -> None:
+        """Arm the recorder and publish the exact first admissible sample time.
 
-        def reached() -> bool:
-            nonlocal stable_since_s, last_ee_sequence, last
-            if (
-                self.ee_position is None
-                or self.sim_time_s is None
-                or self.ee_sequence <= after_sequence
-                or self.ee_sequence == last_ee_sequence
-            ):
-                return False
-            last_ee_sequence = self.ee_sequence
-            position_error = math.sqrt(
-                sum(
-                    (actual - desired) ** 2
-                    for actual, desired in zip(self.ee_position[:3], target[:3])
-                )
-            )
-            angle_error = max(
-                abs(_wrapped_angle_delta(actual, desired))
-                for actual, desired in zip(self.ee_position[3:], target[3:])
-            )
-            stable = (
-                position_error < ARM_POSITION_TOLERANCE_M
-                and angle_error < ARM_ANGLE_TOLERANCE_RAD
-                and self.tcp_linear_speed_m_s < ARM_LINEAR_SPEED_LIMIT_M_S
-                and self.tcp_angular_speed_rad_s < ARM_ANGULAR_SPEED_LIMIT_RAD_S
-            )
-            now_s = float(self.sim_time_s)
-            if stable:
-                if stable_since_s is None:
-                    stable_since_s = now_s
-                stable_elapsed_s = max(0.0, now_s - stable_since_s)
-            else:
-                stable_since_s = None
-                stable_elapsed_s = 0.0
-            last = (
-                position_error,
-                angle_error,
-                self.tcp_linear_speed_m_s,
-                self.tcp_angular_speed_rad_s,
-                stable_elapsed_s,
-            )
-            return stable and stable_elapsed_s >= ARM_STABLE_DURATION_S
-
-        try:
-            self.spin_until(reached, f"ArmReady after {label}")
-        except TimeoutError as error:
-            raise TimeoutError(
-                f"{error}; position error={last[0]:.5f} m, "
-                f"angle error={last[1]:.5f} rad, "
-                f"linear speed={last[2]:.5f} m/s, "
-                f"angular speed={last[3]:.5f} rad/s, "
-                f"stable={last[4]:.3f}/{ARM_STABLE_DURATION_S:.3f} s"
-            ) from error
-
-    def _wait_for_gripper_open(self, *, after_sequence: int) -> None:
-        stable_since_s: float | None = None
-        last_joint_sequence = after_sequence
-        last = (math.inf, math.inf, 0.0)
-
-        def reached() -> bool:
-            nonlocal stable_since_s, last_joint_sequence, last
-            if (
-                self.sim_time_s is None
-                or self.joint_sequence <= after_sequence
-                or self.joint_sequence == last_joint_sequence
-                or "gripper" not in self.joint_positions
-            ):
-                return False
-            last_joint_sequence = self.joint_sequence
-            position_error = abs(
-                float(self.joint_positions["gripper"]) - GRIPPER_MAX_ANGLE_RAD
-            )
-            angle_speed = abs(float(self.gripper_angle_speed_rad_s))
-            stable = (
-                position_error < GRIPPER_OPEN_ANGLE_TOLERANCE_RAD
-                and angle_speed < GRIPPER_OPEN_SPEED_LIMIT_RAD_S
-            )
-            now_s = float(self.sim_time_s)
-            if stable:
-                if stable_since_s is None:
-                    stable_since_s = now_s
-                stable_elapsed_s = max(0.0, now_s - stable_since_s)
-            else:
-                stable_since_s = None
-                stable_elapsed_s = 0.0
-            last = (position_error, angle_speed, stable_elapsed_s)
-            return stable and stable_elapsed_s >= GRIPPER_OPEN_STABLE_DURATION_S
-
-        try:
-            self.spin_until(reached, "gripper open ready")
-        except TimeoutError as error:
-            raise TimeoutError(
-                f"{error}; angle error={last[0]:.4f} rad, "
-                f"angle speed={last[1]:.5f} rad/s, "
-                f"stable={last[2]:.3f}/{GRIPPER_OPEN_STABLE_DURATION_S:.3f} s"
-            ) from error
-
-    def _wait_for_gripper_close(self, *, after_sequence: int) -> None:
-        stable_since_s: float | None = None
-        last_joint_sequence = after_sequence
-        last = (math.inf, 0.0, math.inf, 0.0)
-
-        def reached() -> bool:
-            nonlocal stable_since_s, last_joint_sequence, last
-            if (
-                self.sim_time_s is None
-                or self.joint_sequence <= after_sequence
-                or self.joint_sequence == last_joint_sequence
-                or "gripper" not in self.joint_positions
-                or "gripper" not in self.joint_efforts
-            ):
-                return False
-            last_joint_sequence = self.joint_sequence
-            angle = float(self.joint_positions["gripper"])
-            torque = abs(float(self.joint_efforts["gripper"]))
-            angle_speed = abs(float(self.gripper_angle_speed_rad_s))
-            stable = (
-                (
-                    angle <= GRIPPER_CLOSED_ANGLE_MAX_RAD
-                    or torque >= GRIPPER_CONTACT_TORQUE_N_M
-                )
-                and angle_speed < GRIPPER_CLOSE_SPEED_LIMIT_RAD_S
-            )
-            now_s = float(self.sim_time_s)
-            if stable:
-                if stable_since_s is None:
-                    stable_since_s = now_s
-                stable_elapsed_s = max(0.0, now_s - stable_since_s)
-            else:
-                stable_since_s = None
-                stable_elapsed_s = 0.0
-            last = (angle, torque, angle_speed, stable_elapsed_s)
-            return stable and stable_elapsed_s >= GRIPPER_CLOSE_STABLE_DURATION_S
-
-        try:
-            self.spin_until(reached, "gripper close ready")
-        except TimeoutError as error:
-            raise TimeoutError(
-                f"{error}; angle={last[0]:.4f} rad, torque={last[1]:.4f} N*m, "
-                f"angle speed={last[2]:.5f} rad/s, "
-                f"stable={last[3]:.3f}/{GRIPPER_CLOSE_STABLE_DURATION_S:.3f} s"
-            ) from error
-
-    def _move_ee(self, target: tuple[float, ...], label: str) -> None:
-        sequence = self.publish_ee_target(target)
-        print(f"[Rflyarm] moving TCP: {label} -> {target}")
-        self._wait_for_arm_ready(target, after_sequence=sequence, label=label)
-
-    def _start_position_deviation_monitor(self) -> None:
-        self._monitored_position = tuple(float(value) for value in ROTATION_POSITION)
-        self.maximum_position_deviation_m = 0.0
-        self.position_deviation_samples = 0
-
-    def _stop_position_deviation_monitor(self) -> None:
-        self._monitored_position = None
-        print(
-            "[Rflyarm] rotation Cartesian-position maximum deviation: "
-            f"{self.maximum_position_deviation_m:.9f} m "
-            f"({self.maximum_position_deviation_m * 1000.0:.6f} mm), "
-            f"samples={self.position_deviation_samples}; theoretical command-path "
-            "deviation=0.000000000 m"
-        )
-
-    def _sample_rotation_state(self, label: str) -> tuple[float, float]:
-        """Read one fresh TCP pitch and bulb screw angle after a phase.
-
-        ``progress_deg`` is the simulator's own accumulation of the same
-        socket-relative twist this used to recompute from two quaternions
-        (``progress_deg == 180 + twist_deg``), so increments are identical.
+        Collection is optional for this demonstration entrypoint.  With no
+        handshake configured, direct one-off runs behave exactly as before.
+        During collection, the simulator declares that hover is stable, waits
+        until the recorder has subscribed and armed itself, then publishes a
+        simulation-time boundary before issuing the first arm command.
         """
 
-        previous_ee_sequence = self.ee_sequence
-        previous_task_sequence = self.task_state_sequence
-        self.spin_until(
-            lambda: (
-                self.ee_sequence > previous_ee_sequence
-                and self.task_state_sequence > previous_task_sequence
-                and self.ee_position is not None
-                and self.task_state.progress_deg is not None
-            ),
-            f"fresh rotation state after {label}",
-        )
-        progress_deg = self.task_state.progress_deg
-        assert self.ee_position is not None
-        assert progress_deg is not None
-        return (float(self.ee_position[3]), float(progress_deg))
-
-    @staticmethod
-    def _angle_delta_degrees(
-        current: tuple[float, float], previous: tuple[float, float]
-    ) -> tuple[float, float]:
-        """Wrap the TCP-pitch increment; the bulb angle is already accumulated."""
-
-        return (
-            math.degrees(_wrapped_angle_delta(current[0], previous[0])),
-            current[1] - previous[1],
-        )
-
-    def _report_rotation_transmission(
-        self,
-        opened: tuple[float, float],
-        start: tuple[float, float],
-        closed: tuple[float, float],
-        end: tuple[float, float],
-    ) -> None:
-        reset_tcp_deg, reset_bulb_deg = self._angle_delta_degrees(start, opened)
-        close_tcp_deg, close_bulb_deg = self._angle_delta_degrees(closed, start)
-        stroke_tcp_deg, stroke_bulb_deg = self._angle_delta_degrees(end, closed)
-        input_angle_deg = abs(stroke_tcp_deg)
-        output_angle_deg = abs(stroke_bulb_deg)
-        transmission = (
-            output_angle_deg / input_angle_deg
-            if input_angle_deg > 1.0e-6
-            else math.nan
-        )
-        self.rotation_transmission_samples.append(
-            (input_angle_deg, output_angle_deg, transmission)
-        )
-        print(
-            "[Rflyarm] physical rotation transmission 1: "
-            f"TCP={input_angle_deg:.3f} deg, "
-            f"bulb={output_angle_deg:.3f} deg, ratio={transmission:.4f}"
-        )
-        print(
-            "[Rflyarm] non-driving bulb increments 1: "
-            f"open-to-start={reset_bulb_deg:+.3f} deg "
-            f"(TCP={reset_tcp_deg:+.3f}), "
-            f"close={close_bulb_deg:+.3f} deg "
-            f"(TCP={close_tcp_deg:+.3f})"
-        )
-
-    def _report_summary(self) -> None:
-        if not self.rotation_transmission_samples:
+        handshake_path = _capture_handshake_path()
+        if handshake_path is None:
             return
-        total_input = sum(sample[0] for sample in self.rotation_transmission_samples)
-        total_output = sum(sample[1] for sample in self.rotation_transmission_samples)
-        ratio = total_output / total_input if total_input > 1.0e-6 else math.nan
+        if self.sim_time_s is None:
+            raise RuntimeError("capture handshake requires a simulation clock")
+        ready_payload: dict[str, object] = {
+            "schema": CAPTURE_HANDSHAKE_SCHEMA,
+            "state": "ready",
+            "ready_simulation_time_ns": int(round(self.sim_time_s * 1.0e9)),
+            "platform_offset_m": {
+                "x": PLATFORM_OFFSET_X_M,
+                "y": PLATFORM_OFFSET_Y_M,
+            },
+            "pid": os.getpid(),
+            "written_at_unix_s": time.time(),
+        }
+        _write_json_atomic(handshake_path, ready_payload)
+        deadline = time.monotonic() + CAPTURE_HANDSHAKE_TIMEOUT_S
+        while rclpy.ok():
+            self._check_simulator()
+            payload = _read_json_object(handshake_path, label="capture handshake")
+            if payload is not None:
+                if payload.get("schema") != CAPTURE_HANDSHAKE_SCHEMA:
+                    raise RuntimeError(
+                        "unexpected capture handshake schema: "
+                        f"{payload.get('schema')!r}"
+                    )
+                state = payload.get("state")
+                if state == "armed":
+                    break
+                if state not in {"ready", "armed"}:
+                    raise RuntimeError(
+                        f"unexpected capture handshake state while arming: {state!r}"
+                    )
+            if time.monotonic() >= deadline:
+                raise TimeoutError("timed out waiting for the hover recorder to arm")
+            rclpy.spin_once(self, timeout_sec=0.02)
+        else:
+            raise RuntimeError("ROS 2 stopped during capture handshake")
+
+        if self.sim_time_s is None:
+            raise RuntimeError("simulation clock disappeared during capture handshake")
+        if self.drone_pose is None:
+            raise RuntimeError("platform pose disappeared during capture handshake")
+        pose_stamp = self.drone_pose.header.stamp
+        started_simulation_time_ns = (
+            int(pose_stamp.sec) * 1_000_000_000 + int(pose_stamp.nanosec)
+        )
+        started_payload = dict(ready_payload)
+        started_payload.update(
+            {
+                "state": "started",
+                "started_simulation_time_ns": started_simulation_time_ns,
+                "written_at_unix_s": time.time(),
+            }
+        )
+        _write_json_atomic(handshake_path, started_payload)
+        self.maximum_platform_position_error_m = 0.0
+        self.maximum_platform_linear_speed_m_s = 0.0
+        self.maximum_platform_angular_speed_rad_s = 0.0
+        self.maximum_position_deviation_m = 0.0
+        self.capture_metrics_active = True
         print(
-            "[Rflyarm] physical rotation transmission summary: "
-            f"samples={len(self.rotation_transmission_samples)}, "
-            f"TCP={total_input:.3f} deg, bulb={total_output:.3f} deg, "
-            f"ratio={ratio:.4f}"
+            "[Rflyarm] hover recorder armed; demonstration capture boundary="
+            f"{started_simulation_time_ns} ns"
         )
 
     def run_once(self) -> None:
-        """Confirm free hover, then execute the existing one-stroke sequence."""
+        """Wait 50 seconds after readiness, confirm hover, then remove once."""
 
         self.wait_until_ready()
+        print("[Rflyarm] simulator ready; waiting 50 seconds before removal", flush=True)
+        # The simulator runs in a separate process, so hovering and camera
+        # streaming continue while this command client sleeps.
+        time.sleep(50)
         self._wait_for_initial_hover()
-        self._move_ee(PREGRASP_TARGET, "pre-grasp")
-        self._move_ee(GRASP_TARGET, "grasp")
-
-        self._start_position_deviation_monitor()
-        try:
-            print("[Rflyarm] removal rotation 1/1")
-            open_sequence = self.publish_gripper(GRIPPER_NORMALIZED_MAX)
-            self._wait_for_gripper_open(after_sequence=open_sequence)
-            opened_rotation_state = self._sample_rotation_state("open 1")
-
-            self._move_ee(ROTATION_START_TARGET, "rotation start 1")
-            start_rotation_state = self._sample_rotation_state("rotation start 1")
-
-            close_sequence = self.publish_gripper(GRIPPER_NORMALIZED_MIN)
-            self._wait_for_gripper_close(after_sequence=close_sequence)
-            closed_rotation_state = self._sample_rotation_state("close 1")
-
-            self._move_ee(ROTATION_END_TARGET, "rotation end 1")
-            end_rotation_state = self._sample_rotation_state("rotation end 1")
-            remaining_rotation_deg = min(
-                BULB_RELEASE_STROKE_DEG,
-                max(0.0, float(end_rotation_state[1])),
-            )
-            loosened_rotation_deg = BULB_RELEASE_STROKE_DEG - remaining_rotation_deg
-            self.final_rotation_rad = math.radians(loosened_rotation_deg)
-            self.final_rotation_sim_time_s = _finite_or_none(self.sim_time_s)
-            self._report_rotation_transmission(
-                opened_rotation_state,
-                start_rotation_state,
-                closed_rotation_state,
-                end_rotation_state,
-            )
-            if loosened_rotation_deg < SUCCESS_ROTATION_DEG:
-                raise RuntimeError(
-                    "bulb rotation below success threshold: "
-                    f"{loosened_rotation_deg:.3f} deg < {SUCCESS_ROTATION_DEG:.3f} deg"
-                )
-        finally:
-            self._stop_position_deviation_monitor()
-        self._report_summary()
+        self._synchronize_capture_start()
+        self.execute_stroke()
         print(
             "[Rflyarm] free-hover one-stroke sequence complete; "
             f"current bulb_state={self.task_state.bulb_state}; "
@@ -871,6 +641,7 @@ def main() -> int:
         rclpy.init(args=None)
         node = HoverRemoveOnceClient(simulator)
         node.run_once()
+        _capture_metric_window(node, active=False)
         print("[Rflyarm] one-stroke rotation finished; stopping simulator")
         exit_code = 0
         status = "success"
@@ -886,6 +657,7 @@ def main() -> int:
         )
         exit_code = 1
     finally:
+        _capture_metric_window(node, active=False)
         _write_completion_marker(
             status=status,
             exit_code=exit_code,

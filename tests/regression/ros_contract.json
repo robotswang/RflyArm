@@ -1,0 +1,193 @@
+{
+  "config": {
+    "camera_hz": 50.0,
+    "camera_queue_depth": 2,
+    "clock_queue_depth": 1,
+    "command_queue_depth": 10,
+    "state_hz": 50.0,
+    "state_queue_depth": 1,
+    "synchronized_state_queue_depth": 10,
+    "velocity_command_queue_depth": 1
+  },
+  "endpoints": {
+    "pub /arm/ee_pos": [
+      "std_msgs/msg/Float64MultiArray",
+      1,
+      "RELIABLE",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
+    "pub /arm/ee_pos_world": [
+      "std_msgs/msg/Float64MultiArray",
+      1,
+      "RELIABLE",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
+    "pub /arm/joint_velocity": [
+      "sensor_msgs/msg/JointState",
+      10,
+      "RELIABLE",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
+    "pub /clock": [
+      "rosgraph_msgs/msg/Clock",
+      1,
+      "RELIABLE",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
+    "pub /drone/pose": [
+      "geometry_msgs/msg/PoseStamped",
+      10,
+      "RELIABLE",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
+    "pub /drone/velocity": [
+      "geometry_msgs/msg/TwistStamped",
+      10,
+      "RELIABLE",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
+    "pub /hand_camera/color/camera_info": [
+      "sensor_msgs/msg/CameraInfo",
+      2,
+      "BEST_EFFORT",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
+    "pub /hand_camera/color/image_raw": [
+      "sensor_msgs/msg/Image",
+      2,
+      "BEST_EFFORT",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
+    "pub /hand_camera/depth/camera_info": [
+      "sensor_msgs/msg/CameraInfo",
+      2,
+      "BEST_EFFORT",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
+    "pub /hand_camera/depth/image_raw": [
+      "sensor_msgs/msg/Image",
+      2,
+      "BEST_EFFORT",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
+    "pub /head_camera/color/camera_info": [
+      "sensor_msgs/msg/CameraInfo",
+      2,
+      "BEST_EFFORT",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
+    "pub /head_camera/color/image_raw": [
+      "sensor_msgs/msg/Image",
+      2,
+      "BEST_EFFORT",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
+    "pub /head_camera/depth/camera_info": [
+      "sensor_msgs/msg/CameraInfo",
+      2,
+      "BEST_EFFORT",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
+    "pub /head_camera/depth/image_raw": [
+      "sensor_msgs/msg/Image",
+      2,
+      "BEST_EFFORT",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
+    "pub /joint_states": [
+      "sensor_msgs/msg/JointState",
+      10,
+      "RELIABLE",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
+    "pub /task/states": [
+      "std_msgs/msg/String",
+      1,
+      "RELIABLE",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
+    "sub /arm/cmd_ee_pos": [
+      "std_msgs/msg/Float64MultiArray",
+      10,
+      "RELIABLE",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
+    "sub /arm/cmd_joint_vel": [
+      "sensor_msgs/msg/JointState",
+      1,
+      "RELIABLE",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
+    "sub /drone/cmd_pose": [
+      "geometry_msgs/msg/PoseStamped",
+      10,
+      "RELIABLE",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
+    "sub /drone/cmd_vel": [
+      "geometry_msgs/msg/TwistStamped",
+      1,
+      "RELIABLE",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
+    "sub /joint_command": [
+      "sensor_msgs/msg/JointState",
+      10,
+      "RELIABLE",
+      "VOLATILE",
+      "KEEP_LAST"
+    ],
+    "sub /task/command": [
+      "std_msgs/msg/String",
+      10,
+      "RELIABLE",
+      "VOLATILE",
+      "KEEP_LAST"
+    ]
+  },
+  "frames": {
+    "depth_camera_optical": "depth_camera_optical_frame",
+    "flight_base": "flight_base",
+    "map": "map"
+  },
+  "topics": {
+    "arm_command_ee_position": "/arm/cmd_ee_pos",
+    "arm_command_joint_velocity": "/arm/cmd_joint_vel",
+    "arm_ee_position": "/arm/ee_pos",
+    "arm_ee_world_position": "/arm/ee_pos_world",
+    "arm_joint_velocity": "/arm/joint_velocity",
+    "clock": "/clock",
+    "color_camera_info": "/depth_camera/color/camera_info",
+    "color_image": "/depth_camera/color/image_raw",
+    "depth_camera_info": "/depth_camera/depth/camera_info",
+    "depth_image": "/depth_camera/depth/image_raw",
+    "drone_command_pose": "/drone/cmd_pose",
+    "drone_command_velocity": "/drone/cmd_vel",
+    "drone_pose": "/drone/pose",
+    "drone_velocity": "/drone/velocity",
+    "joint_command": "/joint_command",
+    "joint_states": "/joint_states",
+    "task_command": "/task/command",
+    "task_state": "/task/states"
+  }
+}

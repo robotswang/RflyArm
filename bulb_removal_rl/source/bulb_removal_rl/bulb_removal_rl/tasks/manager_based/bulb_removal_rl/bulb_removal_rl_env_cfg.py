@@ -6,8 +6,6 @@
 from __future__ import annotations
 
 import math
-import sys
-from pathlib import Path
 
 import isaaclab.sim as sim_utils
 from isaaclab.actuators import ImplicitActuatorCfg
@@ -24,42 +22,22 @@ from isaaclab.sensors.frame_transformer.frame_transformer_cfg import FrameTransf
 from isaaclab.utils.configclass import configclass
 from isaaclab_physx.physics import PhysxCfg
 
-from . import mdp
-
-
-PARENT_REPO_ROOT = Path(__file__).resolve().parents[7]
-RFLYARM_USD = PARENT_REPO_ROOT / "Collected_World/SubUSDs/rflyarm_flu.usda"
-TARGET_BULB_USD = PARENT_REPO_ROOT / "Collected_World/SubUSDs/target_bulb.usd"
-ROBOT_SPEC = PARENT_REPO_ROOT / "simulation/robot/spec.py"
-for _asset_path in (RFLYARM_USD, TARGET_BULB_USD, ROBOT_SPEC):
-    if not _asset_path.is_file():
-        raise FileNotFoundError(f"Required parent-repository asset is missing: {_asset_path}")
-
-_parent_repo = str(PARENT_REPO_ROOT)
-if _parent_repo not in sys.path:
-    sys.path.insert(0, _parent_repo)
-
-from simulation.robot.spec import (  # noqa: E402
+from learning.rl_common.assets import RFLYARM_USD, TARGET_BULB_USD
+from rflyarm.core.robot_spec import (
+    ACTIVE_JOINT_NAMES as ROBOT_ACTIVE_JOINT_NAMES,
+    ARM_TCP_OFFSET_Z_M,
+    DEFAULT_ACTIVE_JOINT_LIMITS_RAD,
     GRIPPER_JOINT_NAMES,
     GRIPPER_POSITION_SIGNS,
 )
 
-ACTIVE_JOINT_NAMES = ["arm_joint1", "arm_joint2", "arm_joint3", "arm_joint5", "arm_joint6"]
-# The USD limits are authored in degrees and converted to radians by Isaac Lab.
-# They are retained here for documentation.  The action term follows Open
-# Drawer and sends an unclipped position offset from q_default; joint limits
-# remain enforced by the asset/PhysX articulation, without a separate
-# limit-based RL termination.
-ARM_JOINT_LIMITS = {
-    "arm_joint1": (-math.pi, math.pi),
-    "arm_joint2": (math.radians(-45.0), math.radians(30.0)),
-    "arm_joint3": (math.radians(-45.0), math.radians(60.0)),
-    "arm_joint5": (math.radians(-90.0), math.radians(90.0)),
-    "arm_joint6": (math.radians(-90.0), math.radians(90.0)),
-}
-# Zero action means q_default.  As in Open Drawer, clipping is left to the
-# configured RL wrapper/asset policy.
-ARM_ZERO_JOINT_ACTION = (0.0, 0.0, 0.0, 0.0, 0.0)
+from . import mdp
+
+
+ACTIVE_JOINT_NAMES = list(ROBOT_ACTIVE_JOINT_NAMES)
+# The action term sends unclipped offsets. PhysX enforces the asset limits.
+ARM_JOINT_LIMITS = dict(DEFAULT_ACTIVE_JOINT_LIMITS_RAD)
+ARM_ZERO_JOINT_ACTION = (0.0,) * len(ACTIVE_JOINT_NAMES)
 GRIPPER_JOINT_NAME = "gripper_joint_r1"
 ACTION_CONTROLLED_JOINT_NAMES = [*ACTIVE_JOINT_NAMES, GRIPPER_JOINT_NAME]
 SCREW_JOINT_NAME = "ceiling_screw_joint"
@@ -95,7 +73,7 @@ CEILING_SIZE = (1.5, 1.5, 0.04)
 
 # TCP is defined in the link_6 local frame: p_TCP_world =
 # p_link6_world + R_link6_world @ (0, 0, 0.16).
-TCP_OFFSET = (0.0, 0.0, 0.16)
+TCP_OFFSET = (0.0, 0.0, ARM_TCP_OFFSET_Z_M)
 # Centers of the distal inner edges of the gripper_l2/r2 meshes, expressed in
 # each rigid body's local frame.  These are physical mesh endpoints, not the
 # centers of the long finger pads; the TCP remains an independent frame.

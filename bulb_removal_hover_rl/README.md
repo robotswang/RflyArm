@@ -39,6 +39,8 @@ cd ~/RflyArm/bulb_removal_hover_rl
 
 ## 验证
 
+[公共模块与回归验证](../learning/rl_common/README.md) 说明了如何检查策略输入、局部重置和分项奖励。
+
 列出已注册环境：
 
 ```bash

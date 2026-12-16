@@ -123,7 +123,7 @@ bulb_removal_il/
 │   └── validate_dataset.py             # 重新打开并校验已完成的 LeRobot v3 数据集
 ├── src/bulb_removal_il/
 │   ├── schema.py                       # 数据集契约：特征定义、DATASET_FPS、状态/动作校验
-│   ├── ipc.py                          # 本地 Unix socket 帧协议，供 writer 与推理两侧复用
+│   ├── ipc.py                          # 共享 Unix socket 帧协议的兼容入口
 │   ├── ros_observation.py              # 时间戳配对、图像解码与状态转换，采集与部署共用
 │   ├── dataset/
 │   │   ├── writer.py                   # LeRobot v3 写入服务，经 Unix socket 接收帧
@@ -136,3 +136,16 @@ bulb_removal_il/
 ├── cache/                              # Unix socket、重定向的 HF 缓存与 episode 完成标记
 └── README.md
 ```
+
+共享模块位于仓库根目录的 `learning/il_common/`，负责 Unix socket 通信、精确时间戳配对、RGB 解码、ACT 推理及进程管理。关节顺序和角度范围来自 `rflyarm/core/robot_spec.py`。使用原脚本时保留整个代码仓库，数据和模型路径不变。
+
+### 可选的模型元数据
+
+固定平台模型继续支持原来的四个策略文件。要让另一台机器也能校验训练数据的关节字段顺序，在训练机的仓库根目录执行以下命令。它需要原训练集与 `train_config.json`，只在模型目录新增 `rflyarm_contract.json`，不会覆盖已有文件。
+
+```bash
+python3 -m learning.il_common.checkpoints \
+  bulb_removal_il/outputs/train/act_bulb_remove_once/checkpoints/100000
+```
+
+将完整的 `pretrained_model/` 目录复制到部署机。推理服务发现上述元数据时会核对训练配置摘要、机器人类型、采样频率和状态/动作字段顺序。

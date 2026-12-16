@@ -1,4 +1,8 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
-test/
+/test/*
+!/test/test_gripper_slew.py
+/.env
+/.env.*
+!/.env.example

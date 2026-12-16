@@ -10,7 +10,7 @@ from isaaclab_contrib.utils.types import MultiRotorActions
 from simulation.robot.spec import (
     ALLOCATION_MATRIX,
     MAX_THRUST_N,
-    ROTOR_DIRECTIONS,
+    ROTOR_DIRECTIONS as ROTOR_DIRECTIONS,
     ROTOR_NAMES,
     THRUST_CONSTANT_RPS,
 )
@@ -65,10 +65,30 @@ class MultirotorDynamics:
         value = getattr(array, "torch", array)
         return value.to(self.device) if torch.is_tensor(value) else torch.as_tensor(value, device=self.device)
 
-    def apply_wrench(self, wrench_b: torch.Tensor) -> None:
+    def allocate_wrench(self, wrench_b: torch.Tensor) -> torch.Tensor:
+        """Preserve collective thrust [N] while desaturating requested torque.
+
+        Clipping negative rotor forces independently adds unintended lift during
+        large attitude corrections. Reduce the torque contribution uniformly
+        instead, keeping all motors feasible and the requested collective intact.
+        """
+        collective = (wrench_b[:, 2:3] / 6.0).clamp(0.0, MAX_THRUST_N)
+        delta = wrench_b[:, 3:] @ self.inverse_allocation[:, 3:].T
+        delta = delta - delta.mean(dim=1, keepdim=True)
+        upper = torch.where(delta > 1.0e-7, (MAX_THRUST_N - collective) / delta.clamp(min=1.0e-7), torch.ones_like(delta))
+        lower = torch.where(delta < -1.0e-7, collective / (-delta).clamp(min=1.0e-7), torch.ones_like(delta))
+        self.last_allocation_scale = torch.minimum(upper, lower).amin(dim=1, keepdim=True).clamp(0.0, 1.0)
+        return (collective + self.last_allocation_scale * delta).clamp(0.0, MAX_THRUST_N)
+
+    def apply_wrench(self, wrench_b: torch.Tensor, *, preserve_collective: bool = False) -> None:
         """Allocate and apply a body-frame wrench for the next physics step."""
-        desired = wrench_b @ self.inverse_allocation.T
-        self.last_target = torch.clamp(desired, 0.0, MAX_THRUST_N)
+        if preserve_collective:
+            self.last_target = self.allocate_wrench(wrench_b)
+        else:
+            # Retain the allocation used to tune the existing pose/linear
+            # controller. Angular control enables collective preservation
+            # together with its bounded attitude recovery loop.
+            self.last_target = torch.clamp(wrench_b @ self.inverse_allocation.T, 0.0, MAX_THRUST_N)
         action = MultiRotorActions(thrusts=self.last_target, thruster_indices=slice(None))
         self.last_applied = self.thruster.compute(action).thrusts
         applied_wrench = self.last_applied @ self.allocation.T

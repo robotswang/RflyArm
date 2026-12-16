@@ -39,6 +39,8 @@ class DepthCameraRos2Publisher:
         publish_hz: float = DEFAULT_PUBLISH_CONFIG.camera_hz,
         topic_prefix: str | None = None,
         frame_id: str = DEPTH_CAMERA_FRAME,
+        queue_depth: int | None = None,
+        reliability: ReliabilityPolicy | str = ReliabilityPolicy.BEST_EFFORT,
     ) -> None:
         self.camera = camera
         prefix = TOPICS.color_image.rsplit("/color/image_raw", 1)[0] if topic_prefix is None else topic_prefix
@@ -61,10 +63,36 @@ class DepthCameraRos2Publisher:
         self._intrinsic_k = None
         self._intrinsic_p = None
 
+        effective_queue_depth = (
+            DEFAULT_PUBLISH_CONFIG.camera_queue_depth
+            if queue_depth is None
+            else int(queue_depth)
+        )
+        if effective_queue_depth < 1:
+            raise ValueError("camera queue depth must be a positive integer")
+        if isinstance(reliability, str):
+            reliability_name = reliability.strip().lower().replace("-", "_")
+            reliability_values = {
+                "best_effort": ReliabilityPolicy.BEST_EFFORT,
+                "besteffort": ReliabilityPolicy.BEST_EFFORT,
+                "reliable": ReliabilityPolicy.RELIABLE,
+            }
+            try:
+                effective_reliability = reliability_values[reliability_name]
+            except KeyError as error:
+                raise ValueError(
+                    "camera reliability must be 'best_effort' or 'reliable'"
+                ) from error
+        elif isinstance(reliability, ReliabilityPolicy):
+            effective_reliability = reliability
+        else:
+            raise ValueError(
+                "camera reliability must be a ReliabilityPolicy or string"
+            )
         camera_qos = QoSProfile(
             history=HistoryPolicy.KEEP_LAST,
-            depth=DEFAULT_PUBLISH_CONFIG.camera_queue_depth,
-            reliability=ReliabilityPolicy.BEST_EFFORT,
+            depth=effective_queue_depth,
+            reliability=effective_reliability,
             durability=DurabilityPolicy.VOLATILE,
         )
         self.color_image_publisher = node.create_publisher(

@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import math
-from pathlib import Path
 
 import isaaclab.sim as sim_utils
 from isaaclab.actuators import ImplicitActuatorCfg
@@ -28,18 +27,18 @@ from isaaclab.sensors.frame_transformer.frame_transformer_cfg import FrameTransf
 from isaaclab.utils.configclass import configclass
 from isaaclab_physx.physics import PhysxCfg
 
+from learning.rl_common.assets import RFLYARM_USD, TARGET_BULB_USD
+from rflyarm.core.robot_spec import (
+    ACTIVE_JOINT_NAMES as ROBOT_ACTIVE_JOINT_NAMES,
+    ARM_TCP_OFFSET_Z_M,
+    GRIPPER_JOINT_NAMES,
+    GRIPPER_POSITION_SIGNS,
+)
+
 from . import mdp
-from .mdp.spec import ACTIVE_JOINT_NAMES, GRIPPER_JOINT_NAMES, GRIPPER_POSITION_SIGNS
 
 
-PARENT_REPO_ROOT = Path(__file__).resolve().parents[7]
-RFLYARM_USD = PARENT_REPO_ROOT / "Collected_World/SubUSDs/rflyarm_flu.usda"
-TARGET_BULB_USD = PARENT_REPO_ROOT / "Collected_World/SubUSDs/target_bulb.usd"
-for _asset_path in (RFLYARM_USD, TARGET_BULB_USD):
-    if not _asset_path.is_file():
-        raise FileNotFoundError(f"Required parent-repository asset is missing: {_asset_path}")
-
-ACTIVE_JOINT_NAMES = list(ACTIVE_JOINT_NAMES)
+ACTIVE_JOINT_NAMES = list(ROBOT_ACTIVE_JOINT_NAMES)
 GRIPPER_JOINT_NAME = "gripper_joint_r1"
 ACTION_CONTROLLED_JOINT_NAMES = [*ACTIVE_JOINT_NAMES, GRIPPER_JOINT_NAME]
 SCREW_JOINT_NAME = "ceiling_screw_joint"
@@ -80,7 +79,7 @@ BULB_POSITION = tuple(
 )
 BULB_ORIENTATION_XYZW = (0.0, -math.sqrt(0.5), 0.0, math.sqrt(0.5))
 
-TCP_OFFSET = (0.0, 0.0, 0.16)
+TCP_OFFSET = (0.0, 0.0, ARM_TCP_OFFSET_Z_M)
 RIGHT_FINGERTIP_OFFSET = (-0.01406497, 0.10736100, -0.00770000)
 LEFT_FINGERTIP_OFFSET = (0.01406497, 0.10736100, -0.00770000)
 BULB_GRASP_OFFSET = (0.0, 0.0, -0.059375)

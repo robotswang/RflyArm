@@ -5,29 +5,14 @@
 
 from __future__ import annotations
 
-import math
-
 import isaaclab.sim as sim_utils
 
+from learning.rl_common import spawners as shared
 
-RFLYARM_MAX_JOINT_VELOCITY_RAD_S = 5.0
-RFLYARM_JOINT_ARMATURE = {
-    "arm_joint1": 5.0,
-    "arm_joint2": 8.0,
-    "arm_joint3": 4.0,
-    "arm_joint4": 1.0,
-    "arm_joint5": 0.3,
-    "arm_joint6": 0.3,
-    "gripper_joint_r1": 0.1,
-    "gripper_joint_r2": 0.1,
-    "gripper_joint_r3": 0.1,
-    "gripper_joint_l1": 0.1,
-    "gripper_joint_l2": 0.1,
-    "gripper_joint_l3": 0.1,
-}
-
-BULB_MASS_KG = 0.1
-BULB_JOINT_NAME = "ceiling_screw_joint"
+RFLYARM_MAX_JOINT_VELOCITY_RAD_S = shared.RFLYARM_MAX_JOINT_VELOCITY_RAD_S
+RFLYARM_JOINT_ARMATURE = shared.RFLYARM_JOINT_ARMATURE
+BULB_MASS_KG = shared.BULB_MASS_KG
+BULB_JOINT_NAME = shared.BULB_JOINT_NAME
 
 
 def spawn_rflyarm(
@@ -38,45 +23,9 @@ def spawn_rflyarm(
     **kwargs,
 ):
     """Spawn RFlyArm with a dynamic root and stable arm-joint settings."""
-
-    articulation_props = cfg.articulation_props
-    if articulation_props is not None and bool(articulation_props.fix_root_link):
-        raise ValueError("The hover task requires RFlyArm fix_root_link=False")
-
-    prim = sim_utils.spawn_from_usd(
-        prim_path,
-        cfg,
-        translation=translation,
-        orientation=orientation,
-        **kwargs,
+    return shared.spawn_rflyarm(
+        prim_path, cfg, translation, orientation, free_flight=True, **kwargs
     )
-
-    from pxr import PhysxSchema, Usd, UsdPhysics
-
-    stage = sim_utils.get_current_stage()
-    # The source asset stores articulation links as nested USD prims.  Isaac
-    # Lab's generic contact activation intentionally stops descending after the
-    # first rigid body, so explicitly enable reports on every nested link here.
-    # This authors only the spawned stage; the read-only source USD is untouched.
-    robot_prim = stage.GetPrimAtPath(prim_path)
-    for body_prim in Usd.PrimRange(robot_prim):
-        if body_prim.HasAPI(UsdPhysics.RigidBodyAPI):
-            rigid_api = PhysxSchema.PhysxRigidBodyAPI.Apply(body_prim)
-            rigid_api.CreateSleepThresholdAttr().Set(0.0)
-            contact_api = PhysxSchema.PhysxContactReportAPI.Apply(body_prim)
-            contact_api.CreateThresholdAttr().Set(0.0)
-
-    max_velocity_deg_s = math.degrees(RFLYARM_MAX_JOINT_VELOCITY_RAD_S)
-    for joint_name, armature in RFLYARM_JOINT_ARMATURE.items():
-        joint_path = f"{prim_path}/Physics/{joint_name}"
-        joint_prim = stage.GetPrimAtPath(joint_path)
-        if not joint_prim.IsValid():
-            raise RuntimeError(f"RFlyArm joint is missing: {joint_path}")
-        joint_api = PhysxSchema.PhysxJointAPI.Apply(joint_prim)
-        joint_api.CreateArmatureAttr().Set(float(armature))
-        joint_api.CreateMaxJointVelocityAttr().Set(max_velocity_deg_s)
-
-    return prim
 
 
 def spawn_ceiling_bulb(
@@ -87,71 +36,9 @@ def spawn_ceiling_bulb(
     **kwargs,
 ):
     """Spawn the socket/bulb asset and author its passive screw articulation."""
-
-    base_cfg = cfg.copy()
-    base_cfg.articulation_props = None
-    prim = sim_utils.spawn_from_usd(
-        prim_path,
-        base_cfg,
-        translation=translation,
-        orientation=orientation,
-        **kwargs,
+    return shared.spawn_ceiling_bulb(
+        prim_path, cfg, translation, orientation, free_flight=True, **kwargs
     )
-
-    from pxr import Gf, Sdf, UsdPhysics
-
-    stage = sim_utils.get_current_stage()
-    socket_path = f"{prim_path}/Socket"
-    bulb_path = f"{prim_path}/Bulb"
-    joint_path = f"{prim_path}/{BULB_JOINT_NAME}"
-
-    socket_prim = stage.GetPrimAtPath(socket_path)
-    bulb_prim = stage.GetPrimAtPath(bulb_path)
-    if not socket_prim.IsValid() or not bulb_prim.IsValid():
-        raise RuntimeError(f"Incomplete target bulb asset under: {prim_path}")
-    if not socket_prim.HasAPI(UsdPhysics.RigidBodyAPI) or not bulb_prim.HasAPI(UsdPhysics.RigidBodyAPI):
-        raise RuntimeError("Target bulb Socket and Bulb must both be rigid bodies")
-
-    UsdPhysics.RigidBodyAPI(socket_prim).CreateKinematicEnabledAttr().Set(False)
-    UsdPhysics.ArticulationRootAPI.Apply(socket_prim)
-
-    mass_api = (
-        UsdPhysics.MassAPI(bulb_prim)
-        if bulb_prim.HasAPI(UsdPhysics.MassAPI)
-        else UsdPhysics.MassAPI.Apply(bulb_prim)
-    )
-    mass_api.CreateMassAttr().Set(BULB_MASS_KG)
-
-    joint = UsdPhysics.RevoluteJoint.Define(stage, joint_path)
-    joint.CreateBody0Rel().SetTargets([Sdf.Path(socket_path)])
-    joint.CreateBody1Rel().SetTargets([Sdf.Path(bulb_path)])
-    joint.CreateAxisAttr(UsdPhysics.Tokens.z)
-    joint.CreateLocalPos0Attr(Gf.Vec3f(0.0, 0.0, 0.0))
-    joint.CreateLocalPos1Attr(Gf.Vec3f(0.0, 0.0, 0.0))
-    joint.CreateLocalRot0Attr(Gf.Quatf(1.0, 0.0, 0.0, 0.0))
-    joint.CreateLocalRot1Attr(Gf.Quatf(1.0, 0.0, 0.0, 0.0))
-    joint.CreateLowerLimitAttr().Set(-180.0)
-    joint.CreateUpperLimitAttr().Set(0.0)
-    joint.CreateCollisionEnabledAttr(False)
-    joint.CreateJointEnabledAttr(True)
-
-    drive = UsdPhysics.DriveAPI.Apply(joint.GetPrim(), "angular")
-    drive.CreateTypeAttr(UsdPhysics.Tokens.force)
-    drive.CreateStiffnessAttr(0.0)
-    drive.CreateDampingAttr(1.0)
-    drive.CreateMaxForceAttr(1000.0)
-    drive.CreateTargetVelocityAttr(0.0)
-
-    if cfg.articulation_props is None:
-        raise RuntimeError("Ceiling bulb requires articulation_props with fix_root_link=True")
-    if not bool(cfg.articulation_props.fix_root_link):
-        raise ValueError("The ceiling socket must remain fixed while RFlyArm is free")
-    sim_utils.modify_articulation_root_properties(
-        socket_path,
-        cfg.articulation_props,
-        stage=stage,
-    )
-    return prim
 
 
 __all__ = [

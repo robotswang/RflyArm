@@ -13,37 +13,22 @@ from typing import Any
 
 import numpy as np
 
+from learning.il_common.observations import (
+    ExactFrameJoiner,
+    HAND_CAMERA_TOPIC,
+    HEAD_CAMERA_TOPIC,
+    image_message_to_array,
+    message_timestamp_ns,
+)
+
 from .schema import (
     ACTION_NAMES,
     HAND_IMAGE_KEY,
     HEAD_IMAGE_KEY,
-    IMAGE_CHANNELS,
-    IMAGE_HEIGHT,
     IMAGE_KEYS,
-    IMAGE_WIDTH,
     gripper_normalized_to_angle,
     validate_state,
 )
-
-HEAD_CAMERA_TOPIC = "/head_camera/color/image_raw"
-HAND_CAMERA_TOPIC = "/hand_camera/color/image_raw"
-
-
-def message_timestamp_ns(message: Any) -> int | None:
-    """Return a ROS message header timestamp in nanoseconds, if valid."""
-
-    header = getattr(message, "header", None)
-    stamp = getattr(header, "stamp", None)
-    if stamp is None:
-        return None
-    try:
-        sec = int(stamp.sec)
-        nanosec = int(stamp.nanosec)
-    except (AttributeError, TypeError, ValueError, OverflowError):
-        return None
-    if sec < 0 or nanosec < 0 or nanosec >= 1_000_000_000:
-        return None
-    return sec * 1_000_000_000 + nanosec
 
 
 def parse_joint_positions(message: Any) -> dict[str, float]:
@@ -72,52 +57,21 @@ def state_from_joint_state(message: Any) -> np.ndarray:
     return validate_state(state_values)
 
 
-def image_message_to_array(
-    message: Any,
-    *,
-    image_height: int = IMAGE_HEIGHT,
-    image_width: int = IMAGE_WIDTH,
-    image_channels: int = IMAGE_CHANNELS,
-) -> np.ndarray:
-    """Decode a tightly packed ``rgb8`` ROS Image into HWC uint8 RGB."""
-
-    height = int(message.height)
-    width = int(message.width)
-    encoding = str(getattr(message, "encoding", "rgb8") or "rgb8").lower()
-    if (height, width) != (int(image_height), int(image_width)):
-        raise RuntimeError(f"unexpected image size: {(height, width)}")
-    if encoding != "rgb8":
-        raise RuntimeError(f"unexpected image encoding: {encoding!r}; expected 'rgb8'")
-    expected_row_bytes = width * int(image_channels)
-    step = int(getattr(message, "step", expected_row_bytes) or expected_row_bytes)
-    if step != expected_row_bytes:
-        raise RuntimeError(
-            f"unexpected image row stride: {step}; expected tightly packed {expected_row_bytes}"
-        )
-    data = np.frombuffer(message.data, dtype=np.uint8)
-    expected_values = height * expected_row_bytes
-    if data.size != expected_values:
-        raise RuntimeError(
-            f"unexpected image payload size: {data.size}; expected {expected_values}"
-        )
-    return np.ascontiguousarray(data.reshape((height, width, int(image_channels))))
-
-
 class TimestampFrameJoiner:
-    """Join one joint sample and all configured image streams by exact stamp."""
+    """Preserve the fixed dataset's joint/metadata and image tuple format."""
 
     def __init__(self, image_keys: tuple[str, ...] = IMAGE_KEYS, max_pending: int = 128) -> None:
         if not image_keys:
             raise ValueError("at least one image stream is required")
-        if max_pending <= 0:
-            raise ValueError("max_pending must be positive")
         self.image_keys = tuple(image_keys)
-        self.max_pending = int(max_pending)
-        self.joints: dict[int, tuple[Any, Any]] = {}
-        self.images: dict[str, dict[int, np.ndarray]] = {
-            image_key: {} for image_key in self.image_keys
-        }
-        self.last_emitted_timestamp_ns: int | None = None
+        self._joiner = ExactFrameJoiner(("joint_state", *image_keys), max_pending=max_pending)
+        self.max_pending = self._joiner.max_pending
+        self.joints = self._joiner._streams["joint_state"]
+        self.images = {key: self._joiner._streams[key] for key in self.image_keys}
+
+    @property
+    def last_emitted_timestamp_ns(self) -> int | None:
+        return self._joiner.last_emitted_timestamp_ns
 
     def add_joint(self, message: Any, *, metadata: Any = None, gripper_command: Any = None) -> bool:
         """Add joint feedback and optional per-sample metadata.
@@ -128,67 +82,25 @@ class TimestampFrameJoiner:
 
         if metadata is not None and gripper_command is not None:
             raise ValueError("metadata and gripper_command cannot both be supplied")
-        # The recorder deliberately passes ``gripper_command=None`` to mark a
-        # frame as unlabelled, so the compatibility keyword must win even when
-        # its value is None.  Callers never combine it with metadata.
-        if gripper_command is not None or metadata is None:
+        if metadata is None:
             metadata = gripper_command
-        timestamp_ns = message_timestamp_ns(message)
-        if timestamp_ns is None:
-            return False
-        self.joints[timestamp_ns] = (message, metadata)
-        self._trim()
-        return True
+        return self._joiner.add("joint_state", message, (message, metadata))
 
     def add_image(self, image_key: str, message: Any, image: np.ndarray) -> bool:
         if image_key not in self.images:
             raise KeyError(f"unknown image stream: {image_key}")
-        timestamp_ns = message_timestamp_ns(message)
-        if timestamp_ns is None:
-            return False
-        self.images[image_key][timestamp_ns] = image
-        self._trim()
-        return True
-
-    def _trim(self) -> None:
-        timestamps: set[int] = set(self.joints)
-        for stream in self.images.values():
-            timestamps.update(stream)
-        if len(timestamps) <= self.max_pending:
-            return
-        keep_from = sorted(timestamps)[-self.max_pending]
-        for timestamp_ns in list(self.joints):
-            if timestamp_ns < keep_from:
-                self.joints.pop(timestamp_ns, None)
-        for stream in self.images.values():
-            for timestamp_ns in list(stream):
-                if timestamp_ns < keep_from:
-                    stream.pop(timestamp_ns, None)
+        return self._joiner.add(image_key, message, image)
 
     def peek_ready(self) -> tuple[int, Any, dict[str, np.ndarray], Any] | None:
-        """Return the oldest complete, strictly new timestamp without removing it."""
-
-        if not self.joints:
+        ready = self._joiner.peek_ready()
+        if ready is None:
             return None
-        common = set(self.joints)
-        for image_key in self.image_keys:
-            common.intersection_update(self.images[image_key])
-        for timestamp_ns in sorted(common):
-            previous = self.last_emitted_timestamp_ns
-            if previous is not None and timestamp_ns <= previous:
-                self._discard(timestamp_ns)
-                continue
-            joint_message, metadata = self.joints[timestamp_ns]
-            images = {
-                image_key: self.images[image_key][timestamp_ns]
-                for image_key in self.image_keys
-            }
-            return timestamp_ns, joint_message, images, metadata
-        return None
+        stamp, images = ready
+        joint_message, metadata = images.pop("joint_state")
+        return stamp, joint_message, images, metadata
 
     def mark_emitted(self, timestamp_ns: int) -> None:
-        self._discard(int(timestamp_ns))
-        self.last_emitted_timestamp_ns = int(timestamp_ns)
+        self._joiner.mark_emitted(timestamp_ns)
 
     def pop_ready(self) -> tuple[int, Any, dict[str, np.ndarray], Any] | None:
         ready = self.peek_ready()
@@ -206,11 +118,6 @@ class TimestampFrameJoiner:
             if ready is None:
                 return latest
             latest = ready
-
-    def _discard(self, timestamp_ns: int) -> None:
-        self.joints.pop(timestamp_ns, None)
-        for stream in self.images.values():
-            stream.pop(timestamp_ns, None)
 
 
 class LatestFrameJoiner:

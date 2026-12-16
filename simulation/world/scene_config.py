@@ -1,6 +1,6 @@
 """Bindings for the Rflyarm entities authored in the collected stage."""
 
-from pathlib import Path
+from rflyarm.core.assets import REPO_ROOT as REPO_ROOT, WORLD_DIR
 
 import isaaclab.sim as sim_utils
 from isaaclab.actuators import ImplicitActuatorCfg
@@ -16,10 +16,9 @@ from simulation.robot.spec import (
 )
 
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 # The newly collected stage is self-contained and includes the environment,
 # Rflyarm, room textures, bulbs, and camera under their final prim paths.
-COLLECTED_WORLD_DIR = REPO_ROOT / "Collected_World"
+COLLECTED_WORLD_DIR = WORLD_DIR
 WORLD_STAGE_USD = COLLECTED_WORLD_DIR / "World0.usd"
 RFLYARM_PRIM_PATH = "/World/layout/rflyarm"
 RFLYARM_BODY_PRIM_PATH = f"{RFLYARM_PRIM_PATH}/Geometry/world/flight_base"
