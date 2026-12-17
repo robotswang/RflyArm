@@ -1,70 +1,16 @@
-#!/usr/bin/env python3
-"""Run the flight ceiling-bulb removal demonstration.
-
-With no arguments, the script runs the complete takeoff, ceiling-contact,
-removal, unlock and landing sequence.  ``--fixed`` starts the simulator with
-the platform already fixed at the ceiling and sends no control commands.
-``--fixed-remove`` starts from the same fixed platform pose and performs the
-prescribed Cartesian removal sequence, then stops issuing commands without
-waiting for the physical bulb state or unlocking the platform.  ``--fixed-remove-once``
-follows the same initial fixed-platform path but stops after the first
-rotation.  After every mode, the client remains attached to the running
-simulator without issuing commands.
-"""
+"""ROS task client for flight, contact, locking and repeated twists."""
 
 from __future__ import annotations
 
 import math
 import os
-from pathlib import Path
 import sys
 
-
-ROS_SETUP = Path("/opt/ros/humble/setup.bash")
-ROS_PYTHON = Path("/usr/bin/python3")
-BOOTSTRAP_MARKER = "RFLYARM_REMOVE_BULB_ROS_BOOTSTRAPPED"
 FIXED_PLATFORM_ENV = "RFLYARM_REMOVE_BULB_FIXED_PLATFORM"
 FIXED_ARGUMENT = "--fixed"
 FIXED_REMOVE_ARGUMENT = "--fixed-remove"
 FIXED_REMOVE_ONCE_ARGUMENT = "--fixed-remove-once"
 
-
-def _bootstrap_ros() -> None:
-    """Re-exec through the system ROS 2 environment when needed."""
-
-    if os.environ.get(BOOTSTRAP_MARKER) == "1":
-        return
-    if not ROS_SETUP.is_file():
-        raise FileNotFoundError(f"ROS 2 Humble setup not found: {ROS_SETUP}")
-    if not ROS_PYTHON.is_file():
-        raise FileNotFoundError(f"System Python not found: {ROS_PYTHON}")
-    environment = os.environ.copy()
-    for name in (
-        "PYTHONPATH",
-        "ROS_DISTRO",
-        "AMENT_PREFIX_PATH",
-        "COLCON_PREFIX_PATH",
-        "RMW_IMPLEMENTATION",
-        "LD_LIBRARY_PATH",
-        "VIRTUAL_ENV",
-        "CONDA_PREFIX",
-    ):
-        environment.pop(name, None)
-    environment[BOOTSTRAP_MARKER] = "1"
-    command = [
-        "/usr/bin/bash",
-        "-c",
-        'set -e; source "$1"; shift; exec "$@"',
-        "remove_bulb.py",
-        str(ROS_SETUP),
-        str(ROS_PYTHON),
-        str(Path(__file__).resolve()),
-        *sys.argv[1:],
-    ]
-    os.execve(command[0], command, environment)
-
-
-_bootstrap_ros()
 
 import rclpy
 
@@ -97,20 +43,6 @@ ARM_GRASP_TARGET = (0.0, 0.2, 0.563, 1.57, 1.57)
 ARM_ROTATION_START_TARGET = (0.0, 0.2, 0.563, 0.95, 1.57)
 ARM_ROTATION_END_TARGET = ARM_GRASP_TARGET
 ARM_ROTATION_POSITION = ARM_ROTATION_END_TARGET[:3]
-ARM_POSITION_TOLERANCE_M = 0.010
-ARM_ANGLE_TOLERANCE_RAD = 0.03
-ARM_LINEAR_SPEED_LIMIT_M_S = 0.002
-ARM_ANGULAR_SPEED_LIMIT_RAD_S = 0.02
-ARM_STABLE_DURATION_S = 0.20
-# The ROS command/state position is normalized, while the safety thresholds
-# below remain physical because torque and velocity checks are physical.
-GRIPPER_CLOSED_ANGLE_MAX_RAD = -0.40
-GRIPPER_CONTACT_TORQUE_N_M = 3.6
-GRIPPER_CLOSE_SPEED_LIMIT_RAD_S = 0.02
-GRIPPER_CLOSE_STABLE_DURATION_S = 0.30
-GRIPPER_OPEN_ANGLE_TOLERANCE_RAD = 0.05
-GRIPPER_OPEN_SPEED_LIMIT_RAD_S = 0.01
-GRIPPER_OPEN_STABLE_DURATION_S = 0.20
 REMOVAL_TWIST_CYCLES = 5
 
 
@@ -140,13 +72,20 @@ REMOVAL_TWIST_CYCLES = 5
 # 连续时间使用 /clock 的仿真时间；任意一帧不满足全部条件即清零重计。
 
 
-def _wrapped_angle_delta(current: float, previous: float) -> float:
-    """Return ``current - previous`` wrapped to [-pi, pi]."""
+from .conditions import (
+    GRIPPER_CLOSED_ANGLE_MAX_RAD,
+    GRIPPER_CONTACT_TORQUE_N_M,
+    GRIPPER_CLOSE_SPEED_LIMIT_RAD_S,
+    GRIPPER_CLOSE_STABLE_DURATION_S,
+    GRIPPER_OPEN_ANGLE_TOLERANCE_RAD,
+    GRIPPER_OPEN_SPEED_LIMIT_RAD_S,
+    GRIPPER_OPEN_STABLE_DURATION_S,
+    RemovalClient,
+    _wrapped_angle_delta,
+)
 
-    return math.atan2(math.sin(current - previous), math.cos(current - previous))
 
-
-class BulbRemovalDemo(RflyarmTaskClient):
+class BulbRemovalDemo(RemovalClient):
     """Publish and verify the current ROS 2 bulb-removal sequence."""
 
     def __init__(self, simulator=None) -> None:
@@ -161,78 +100,6 @@ class BulbRemovalDemo(RflyarmTaskClient):
         self.joint_efforts: dict[str, float] = {}
         self.rotation_transmission_samples: list[tuple[float, float, float]] = []
         super().__init__("rflyarm_remove_bulb", simulator=simulator)
-
-    def _joint_callback(self, message) -> None:
-        """Track physical gripper-angle speed and actuator effort."""
-
-        super()._joint_callback(message)
-        self.joint_efforts = {
-            str(name): float(effort)
-            for name, effort in zip(message.name, message.effort)
-            if math.isfinite(float(effort))
-        }
-        if "gripper" not in self.joint_positions:
-            return
-        stamp_s = self._stamp_seconds(message.header.stamp)
-        angle = float(self.joint_positions["gripper"])
-        previous = self._previous_gripper_sample
-        if previous is not None:
-            previous_time, previous_angle = previous
-            elapsed = stamp_s - previous_time
-            if elapsed > 1.0e-9:
-                self.gripper_angle_speed_rad_s = (angle - previous_angle) / elapsed
-        self._previous_gripper_sample = (stamp_s, angle)
-
-    def _ee_callback(self, message) -> None:
-        """Track TCP twist and translation error during orientation strokes."""
-
-        super()._ee_callback(message)
-        if self.sim_time_s is not None and self.ee_position is not None:
-            pose = tuple(float(value) for value in self.ee_position)
-            previous = self._previous_tcp_sample
-            if previous is not None:
-                previous_time, previous_pose = previous
-                elapsed = float(self.sim_time_s) - previous_time
-                if elapsed > 1.0e-9:
-                    self.tcp_linear_speed_m_s = math.sqrt(
-                        sum(
-                            ((current - old) / elapsed) ** 2
-                            for current, old in zip(pose[:3], previous_pose[:3])
-                        )
-                    )
-                    angular_rates = (
-                        _wrapped_angle_delta(current, old) / elapsed
-                        for current, old in zip(pose[3:], previous_pose[3:])
-                    )
-                    self.tcp_angular_speed_rad_s = math.sqrt(
-                        sum(rate * rate for rate in angular_rates)
-                    )
-                else:
-                    # Do not let a duplicate-clock EE frame reuse an older,
-                    # apparently settled velocity sample.
-                    self.tcp_linear_speed_m_s = math.inf
-                    self.tcp_angular_speed_rad_s = math.inf
-            self._previous_tcp_sample = (float(self.sim_time_s), pose)
-        if self._monitored_position is None or self.ee_position is None:
-            return
-        deviation = math.sqrt(
-            sum(
-                (actual - expected) ** 2
-                for actual, expected in zip(
-                    self.ee_position[:3], self._monitored_position
-                )
-            )
-        )
-        self.maximum_position_deviation_m = max(
-            self.maximum_position_deviation_m,
-            deviation,
-        )
-        self.position_deviation_samples += 1
-
-    def _move_ee(self, target: tuple[float, ...], label: str) -> None:
-        sequence = self.publish_ee_target(target)
-        print(f"[Rflyarm] moving TCP: {label} -> {target}")
-        self._wait_for_arm_ready(target, after_sequence=sequence, label=label)
 
     def _wait_for_takeoff_height(self, *, after_sequence: int) -> None:
         last_z = -math.inf
@@ -287,10 +154,7 @@ class BulbRemovalDemo(RflyarmTaskClient):
             last_speed = float(self.drone_speed_mps)
             last_z = point[2]
             stable = (
-                (
-                    not require_position_tolerance
-                    or last_error < PLATFORM_POSITION_TOLERANCE_M
-                )
+                (not require_position_tolerance or last_error < PLATFORM_POSITION_TOLERANCE_M)
                 and last_speed < PLATFORM_SPEED_LIMIT_M_S
                 and (minimum_z_m is None or last_z >= minimum_z_m)
             )
@@ -353,71 +217,6 @@ class BulbRemovalDemo(RflyarmTaskClient):
             f"orientation_xyzw={FIXED_PLATFORM_ORIENTATION_XYZW}"
         )
 
-    def _wait_for_arm_ready(
-        self,
-        target: tuple[float, ...],
-        *,
-        after_sequence: int,
-        label: str,
-    ) -> None:
-        stable_since_s: float | None = None
-        last_ee_sequence = after_sequence
-        last = (math.inf, math.inf, math.inf, math.inf, 0.0)
-
-        def reached() -> bool:
-            nonlocal stable_since_s, last_ee_sequence, last
-            if (
-                self.ee_position is None
-                or self.sim_time_s is None
-                or self.ee_sequence <= after_sequence
-                or self.ee_sequence == last_ee_sequence
-            ):
-                return False
-            last_ee_sequence = self.ee_sequence
-            position_error = math.sqrt(
-                sum(
-                    (actual - desired) ** 2
-                    for actual, desired in zip(self.ee_position[:3], target[:3])
-                )
-            )
-            angle_error = max(
-                abs(_wrapped_angle_delta(actual, desired))
-                for actual, desired in zip(self.ee_position[3:], target[3:])
-            )
-            stable = (
-                position_error < ARM_POSITION_TOLERANCE_M
-                and angle_error < ARM_ANGLE_TOLERANCE_RAD
-                and self.tcp_linear_speed_m_s < ARM_LINEAR_SPEED_LIMIT_M_S
-                and self.tcp_angular_speed_rad_s < ARM_ANGULAR_SPEED_LIMIT_RAD_S
-            )
-            now_s = float(self.sim_time_s)
-            if stable:
-                if stable_since_s is None:
-                    stable_since_s = now_s
-                stable_elapsed_s = max(0.0, now_s - stable_since_s)
-            else:
-                stable_since_s = None
-                stable_elapsed_s = 0.0
-            last = (
-                position_error,
-                angle_error,
-                self.tcp_linear_speed_m_s,
-                self.tcp_angular_speed_rad_s,
-                stable_elapsed_s,
-            )
-            return stable and stable_elapsed_s >= ARM_STABLE_DURATION_S
-
-        try:
-            self.spin_until(reached, f"ArmReady after {label}")
-        except TimeoutError as exc:
-            raise TimeoutError(
-                f"{exc}; position error={last[0]:.5f} m, "
-                f"angle error={last[1]:.5f} rad, "
-                f"linear speed={last[2]:.5f} m/s, "
-                f"angular speed={last[3]:.5f} rad/s, "
-                f"stable={last[4]:.3f}/{ARM_STABLE_DURATION_S:.3f} s"
-            ) from exc
-
     def _wait_for_gripper_close(self, *, after_sequence: int, label: str) -> None:
         stable_since_s: float | None = None
         last_joint_sequence = after_sequence
@@ -432,22 +231,15 @@ class BulbRemovalDemo(RflyarmTaskClient):
             ):
                 return False
             last_joint_sequence = self.joint_sequence
-            if (
-                "gripper" not in self.joint_positions
-                or "gripper" not in self.joint_efforts
-            ):
+            if "gripper" not in self.joint_positions or "gripper" not in self.joint_efforts:
                 stable_since_s = None
                 return False
             angle = float(self.joint_positions["gripper"])
             torque = abs(float(self.joint_efforts["gripper"]))
             angle_speed = abs(float(self.gripper_angle_speed_rad_s))
             stable = (
-                (
-                    angle <= GRIPPER_CLOSED_ANGLE_MAX_RAD
-                    or torque >= GRIPPER_CONTACT_TORQUE_N_M
-                )
-                and angle_speed < GRIPPER_CLOSE_SPEED_LIMIT_RAD_S
-            )
+                angle <= GRIPPER_CLOSED_ANGLE_MAX_RAD or torque >= GRIPPER_CONTACT_TORQUE_N_M
+            ) and angle_speed < GRIPPER_CLOSE_SPEED_LIMIT_RAD_S
             now_s = float(self.sim_time_s)
             if stable:
                 if stable_since_s is None:
@@ -485,9 +277,7 @@ class BulbRemovalDemo(RflyarmTaskClient):
             if "gripper" not in self.joint_positions:
                 stable_since_s = None
                 return False
-            position_error = abs(
-                float(self.joint_positions["gripper"]) - GRIPPER_MAX_ANGLE_RAD
-            )
+            position_error = abs(float(self.joint_positions["gripper"]) - GRIPPER_MAX_ANGLE_RAD)
             angle_speed = abs(float(self.gripper_angle_speed_rad_s))
             stable = (
                 position_error < GRIPPER_OPEN_ANGLE_TOLERANCE_RAD
@@ -587,14 +377,8 @@ class BulbRemovalDemo(RflyarmTaskClient):
         stroke_tcp_deg, stroke_bulb_deg = self._angle_delta_degrees(end, closed)
         input_angle_deg = abs(stroke_tcp_deg)
         output_angle_deg = abs(stroke_bulb_deg)
-        transmission = (
-            output_angle_deg / input_angle_deg
-            if input_angle_deg > 1.0e-6
-            else math.nan
-        )
-        self.rotation_transmission_samples.append(
-            (input_angle_deg, output_angle_deg, transmission)
-        )
+        transmission = output_angle_deg / input_angle_deg if input_angle_deg > 1.0e-6 else math.nan
+        self.rotation_transmission_samples.append((input_angle_deg, output_angle_deg, transmission))
         print(
             "[Rflyarm] physical rotation transmission "
             f"{cycle}: TCP={input_angle_deg:.3f} deg, "
@@ -672,9 +456,7 @@ class BulbRemovalDemo(RflyarmTaskClient):
             )
             opened_rotation_state = self._sample_rotation_state(f"open {cycle}")
             self._move_ee(ARM_ROTATION_START_TARGET, f"rotation start {cycle}")
-            start_rotation_state = self._sample_rotation_state(
-                f"rotation start {cycle}"
-            )
+            start_rotation_state = self._sample_rotation_state(f"rotation start {cycle}")
             grip_sequence = self.publish_gripper(GRIPPER_NORMALIZED_MIN)
             self._wait_for_gripper_close(
                 after_sequence=grip_sequence,
@@ -730,9 +512,7 @@ class BulbRemovalDemo(RflyarmTaskClient):
 
         self.wait_until_ready()
         self._verify_fixed_platform()
-        print(
-            "[Rflyarm] fixed platform ready; no control commands will be issued"
-        )
+        print("[Rflyarm] fixed platform ready; no control commands will be issued")
 
 
 def _wait_for_simulator_exit(
@@ -748,10 +528,7 @@ def _wait_for_simulator_exit(
     while True:
         return_code = simulator.poll()
         if return_code is not None:
-            print(
-                "[Rflyarm] simulator exited while client was waiting: "
-                f"return_code={return_code}"
-            )
+            print(f"[Rflyarm] simulator exited while client was waiting: return_code={return_code}")
             return int(return_code)
         if not rclpy.ok():
             raise RuntimeError("ROS 2 stopped while the simulator is still running")
@@ -767,7 +544,7 @@ def main() -> int:
         [FIXED_REMOVE_ONCE_ARGUMENT],
     ):
         print(
-            "Usage: ./remove_bulb.py [--fixed | --fixed-remove | --fixed-remove-once]",
+            "Usage: python run.py task remove-bulb [--fixed | --fixed-remove | --fixed-remove-once]",
             file=sys.stderr,
         )
         return 2
@@ -802,9 +579,7 @@ def main() -> int:
             node.run_sequence()
         return_code = _wait_for_simulator_exit(node, simulator)
         if return_code != 0:
-            raise RuntimeError(
-                f"simulator exited with non-zero return code {return_code}"
-            )
+            raise RuntimeError(f"simulator exited with non-zero return code {return_code}")
         return return_code
     except KeyboardInterrupt:
         print("[Rflyarm] bulb-removal demo interrupted", file=sys.stderr)
@@ -820,71 +595,3 @@ def main() -> int:
                 rclpy.shutdown()
         finally:
             stop_simulator(simulator)
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
-
-
-r"""
----------------------------------------------------------------------------
-等效的手动 ROS 2 时序
-
-在终端一先运行：
-  ./run_simulation.py
-
-在终端二依次执行以下命令，并严格按上方流程切换条件表判断到位。
-ArmReady 的四项条件如下，必须同时连续满足 0.20 s：
-  1. TCP 三维位置误差模 < 0.010 m；
-  2. pitch、roll 最大包角误差 < 0.03 rad；
-  3. TCP 三维线速度模 < 0.002 m/s；
-  4. pitch、roll 姿态速度模 < 0.02 rad/s。
-连续计时使用 /clock；任意一帧不满足全部条件即清零重计。
-
-夹爪 ``/joint_command`` 和 ``/joint_states`` 中的 ``gripper.position``
-统一使用归一化值 [-1, +1]：-1 为关闭，+1 为打开，0 及其他中间值均可
-直接命令。仿真内部仍将其映射为物理主关节角度 [-pi/6, +pi/6] rad；
-``velocity`` 和 ``effort`` 仍分别使用 rad/s 和 N*m。
-
-1. 起飞；/task/states 中 takeoff_enabled=true，且 /drone/pose 中 z >= 0.90 m 后继续：
-  ros2 topic pub --once /task/command std_msgs/msg/String "{data: '{\"action\":\"takeoff\"}'}"
-
-2. 飞行平台预接触；三维位置误差模 < 0.01 m，三维速度模 < 0.01 m/s 后继续：
-  ros2 topic pub --once /drone/cmd_pose geometry_msgs/msg/PoseStamped "{header: {frame_id: map}, pose: {position: {x: 0.06, y: -0.2, z: 7.74}, orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}}}"
-
-3. 飞行平台接触天花板；三维速度模 < 0.01 m/s，且 z >= 7.751 m，全部连续保持 0.20 s 后继续：
-  ros2 topic pub --once /drone/cmd_pose geometry_msgs/msg/PoseStamped "{header: {frame_id: map}, pose: {position: {x: 0.06, y: -0.2, z: 7.8}, orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}}}"
-
-4. 锁定飞行平台；/task/states 中 platform_locked=true 后继续：
-  ros2 topic pub --once /task/command std_msgs/msg/String "{data: '{\"action\":\"platform_lock\",\"enabled\":true}'}"
-
-5. 机械臂预抓取位置；ArmReady 后继续：
-  ros2 topic pub --once /arm/cmd_ee_pos std_msgs/msg/Float64MultiArray "{data: [0.0, 0.2, 0.55, 1.57, 1.57]}"
-
-6. 机械臂抓取过渡位置；ArmReady 后继续：
-  ros2 topic pub --once /arm/cmd_ee_pos std_msgs/msg/Float64MultiArray "{data: [0.0, 0.2, 0.563, 1.57, 1.57]}"
-
-7. 以下四条命令按顺序循环 5 次：
-
-  7.1 打开夹爪；gripper.position 接近 +1（物理角度误差 < 0.05 rad），且角速度绝对值 < 0.01 rad/s，全部连续满足 0.20 s 后继续：
-  ros2 topic pub --once /joint_command sensor_msgs/msg/JointState "{name: [gripper], position: [1.0]}"
-
-  7.2 旋转起点；ArmReady 后继续：
-  ros2 topic pub --once /arm/cmd_ee_pos std_msgs/msg/Float64MultiArray "{data: [0.0, 0.2, 0.563, 0.95, 1.57]}"
-
-  7.3 关闭夹爪；gripper.position <= -0.763944（对应物理角度 <= -0.40 rad）或力矩绝对值 >= 3.6 N*m，且角速度绝对值 < 0.02 rad/s，全部连续满足 0.30 s 后继续：
-  ros2 topic pub --once /joint_command sensor_msgs/msg/JointState "{name: [gripper], position: [-1.0]}"
-
-  7.4 旋转终点；ArmReady 后继续：
-  ros2 topic pub --once /arm/cmd_ee_pos std_msgs/msg/Float64MultiArray "{data: [0.0, 0.2, 0.563, 1.57, 1.57]}"
-
-8. 五次循环完成后监控灯泡的物理状态：
-  ros2 topic echo /task/states --field data | jq -Rr 'fromjson? | .bulb_state'
-  等待 JSON 中的 bulb_state 变为 "UNLOCKED"。
-
-9. 解锁飞行平台；/task/states 中 platform_locked=false 后继续：
-  ros2 topic pub --once /task/command std_msgs/msg/String "{data: '{\"action\":\"platform_lock\",\"enabled\":false}'}"
-
-10. 降落至 (0, 0, 1.0) m：
-  ros2 topic pub --once /drone/cmd_pose geometry_msgs/msg/PoseStamped "{header: {frame_id: map}, pose: {position: {x: 0.0, y: 0.0, z: 0.0}, orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}}}"
-"""

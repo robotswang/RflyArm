@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the ACT server and preflight-checked ROS control node in one terminal.
 
-Start ``./remove_bulb.py --fixed`` in terminal 1.  This launcher is terminal 2:
+Start ``python run.py task remove-bulb --fixed`` in terminal 1.  This launcher is terminal 2:
 it starts the Python 3.12 ACT service through Conda, waits for its Unix socket,
 then starts the Python 3.10 ROS Humble client.  Checks pass before control starts.
 """
@@ -9,21 +9,19 @@ then starts the Python 3.10 ROS Humble client.  Checks pass before control start
 from __future__ import annotations
 
 import argparse
-import errno
 import json
-import os
 from pathlib import Path
 import shlex
 import shutil
-import signal
-import socket
-import stat
-import subprocess
 import sys
-import time
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = ROOT.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from learning.il_common.deployment import deployment_environment, prepare_socket_path, run_deployment
+
 ROS_SETUP = Path("/opt/ros/humble/setup.bash")
 ROS_PYTHON = Path("/usr/bin/python3")
 # Resolved from PATH so the launcher does not depend on one user's home
@@ -33,31 +31,6 @@ CONDA_EXE = shutil.which("conda")
 
 def default_socket() -> Path:
     return ROOT / "cache" / "act_deployment.sock"
-
-
-def prepare_socket_path(path: Path) -> None:
-    """Remove only a stale Unix socket; never detach an active service."""
-
-    if not path.exists() and not path.is_symlink():
-        return
-    mode = path.lstat().st_mode
-    if not stat.S_ISSOCK(mode):
-        raise RuntimeError(f"refusing to remove non-socket deployment endpoint: {path}")
-    probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    try:
-        probe.settimeout(0.2)
-        probe.connect(str(path))
-    except (ConnectionRefusedError, FileNotFoundError):
-        path.unlink(missing_ok=True)
-    except OSError as error:
-        if error.errno in (errno.ECONNREFUSED, errno.ENOENT):
-            path.unlink(missing_ok=True)
-        else:
-            raise RuntimeError(f"cannot verify deployment socket ownership: {path}: {error}") from error
-    else:
-        raise RuntimeError(f"an active ACT service already owns deployment socket: {path}")
-    finally:
-        probe.close()
 
 
 def build_server_command(args: argparse.Namespace) -> list[str]:
@@ -125,40 +98,6 @@ def build_ros_command(args: argparse.Namespace) -> list[str]:
     return ["/usr/bin/bash", "-lc", shell_command]
 
 
-def wait_for_socket(path: Path, process: subprocess.Popen, timeout_s: float) -> None:
-    deadline = time.monotonic() + timeout_s
-    while time.monotonic() < deadline:
-        return_code = process.poll()
-        if return_code is not None:
-            raise RuntimeError(f"ACT server exited before becoming ready: return_code={return_code}")
-        try:
-            mode = path.stat().st_mode
-        except FileNotFoundError:
-            time.sleep(0.1)
-            continue
-        if stat.S_ISSOCK(mode):
-            return
-        raise RuntimeError(f"ACT endpoint exists but is not a socket: {path}")
-    raise TimeoutError(f"timed out waiting for ACT socket: {path}")
-
-
-def terminate_process(process: subprocess.Popen | None, *, timeout_s: float = 10.0) -> None:
-    if process is None or process.poll() is not None:
-        return
-    try:
-        os.killpg(process.pid, signal.SIGINT)
-        process.wait(timeout=timeout_s)
-    except subprocess.TimeoutExpired:
-        os.killpg(process.pid, signal.SIGTERM)
-        try:
-            process.wait(timeout=5.0)
-        except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
-            process.wait(timeout=5.0)
-    except ProcessLookupError:
-        return
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--checkpoint", type=Path, required=True)
@@ -200,56 +139,21 @@ def main(argv: list[str] | None = None) -> int:
     if args.execute_steps < 1:
         raise ValueError("--execute-steps must be at least 1")
 
-    environment = os.environ.copy()
-    environment["PYTHONUNBUFFERED"] = "1"
-    # Do not leak ROS Humble's Python 3.10 site-packages into the Conda
-    # Python 3.12 server.  The ROS child sources Humble itself after launch.
-    environment["PYTHONPATH"] = str(ROOT / "src")
-    for name in (
-        "ROS_DISTRO",
-        "AMENT_PREFIX_PATH",
-        "COLCON_PREFIX_PATH",
-        "RMW_IMPLEMENTATION",
-        "LD_LIBRARY_PATH",
-        "VIRTUAL_ENV",
-        "CONDA_PREFIX",
-    ):
-        environment.pop(name, None)
+    environment = deployment_environment(ROOT / "src")
     print(
         "[DEPLOY] automatic preflight then control; "
-        "start ./remove_bulb.py --fixed separately",
+        "start python run.py task remove-bulb --fixed separately",
         flush=True,
     )
 
-    server = None
-    ros_client = None
-    try:
-        server = subprocess.Popen(
-            build_server_command(args),
-            cwd=REPO_ROOT,
-            env=environment,
-            start_new_session=True,
-        )
-        wait_for_socket(socket_path, server, args.server_start_timeout_s)
-        ros_client = subprocess.Popen(
-            build_ros_command(args),
-            cwd=REPO_ROOT,
-            env=environment,
-            start_new_session=True,
-        )
-        while True:
-            ros_return = ros_client.poll()
-            server_return = server.poll()
-            if ros_return is not None:
-                return int(ros_return)
-            if server_return is not None:
-                raise RuntimeError(f"ACT server exited unexpectedly: return_code={server_return}")
-            time.sleep(0.2)
-    except KeyboardInterrupt:
-        return 130
-    finally:
-        terminate_process(ros_client)
-        terminate_process(server)
+    return run_deployment(
+        server_command=build_server_command(args),
+        ros_command=build_ros_command(args),
+        project_root=REPO_ROOT,
+        socket_path=socket_path,
+        timeout_s=args.server_start_timeout_s,
+        environment=environment,
+    )
 
 
 if __name__ == "__main__":

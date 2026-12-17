@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
-"""ROS 2 client shared by the top-level bulb-removal demonstration."""
+"""ROS 2 client shared by the bulb-removal tasks."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 import json
 import math
-import os
-from pathlib import Path
-import signal
 import subprocess
 import time
 from typing import Any, Callable, Iterable
@@ -24,7 +21,7 @@ from rclpy.qos import (
 )
 from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import JointState
-from std_msgs.msg import Float64MultiArray, String
+from std_msgs.msg import Float64, Float64MultiArray, String
 
 from simulation.robot.spec import (
     ACTIVE_JOINT_NAMES as ROBOT_ACTIVE_JOINT_NAMES,
@@ -39,8 +36,8 @@ from simulation.robot.spec import (
 from simulation.ros.contract import DEFAULT_PUBLISH_CONFIG, FRAMES, TOPICS
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-SIMULATION_LAUNCHER = PROJECT_ROOT / "run_simulation.py"
+from rflyarm.launch.process import PROJECT_ROOT, SIMULATION_LAUNCHER as SIMULATION_LAUNCHER, start_simulator, stop_simulator
+
 STARTUP_TIMEOUT_S = 300.0
 COMMAND_TIMEOUT_S = 300.0
 ACTIVE_ARM_JOINT_NAMES = ROBOT_ACTIVE_JOINT_NAMES
@@ -147,11 +144,16 @@ class RflyarmTaskClient(Node):
         self.task_state = TaskState()
         self.task_state_sequence = 0
 
-        # Mirror of the bridge: commands queue, state feedback keeps only the
-        # newest sample so a busy client never acts on a stale pose.
+        # Keep only the newest unread feedback. Callers still check its age.
         command_qos = QoSProfile(
             history=HistoryPolicy.KEEP_LAST,
             depth=DEFAULT_PUBLISH_CONFIG.command_queue_depth,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.VOLATILE,
+        )
+        task_command_qos = QoSProfile(
+            history=HistoryPolicy.KEEP_LAST,
+            depth=DEFAULT_PUBLISH_CONFIG.task_command_queue_depth,
             reliability=ReliabilityPolicy.RELIABLE,
             durability=DurabilityPolicy.VOLATILE,
         )
@@ -180,11 +182,14 @@ class RflyarmTaskClient(Node):
         self.joint_publisher = self.create_publisher(
             JointState, TOPICS.joint_command, command_qos
         )
+        self.gripper_publisher = self.create_publisher(
+            Float64, TOPICS.gripper_command, command_qos
+        )
         self.ee_publisher = self.create_publisher(
             Float64MultiArray, TOPICS.arm_command_ee_position, command_qos
         )
         self.task_publisher = self.create_publisher(
-            String, TOPICS.task_command, command_qos
+            String, TOPICS.task_command, task_command_qos
         )
 
         self.create_subscription(
@@ -330,6 +335,7 @@ class RflyarmTaskClient(Node):
         publishers = (
             self.drone_publisher,
             self.joint_publisher,
+            self.gripper_publisher,
             self.ee_publisher,
             self.task_publisher,
         )
@@ -420,8 +426,12 @@ class RflyarmTaskClient(Node):
         self,
         positions: dict[str, float],
     ) -> int:
-        """Publish arm-radian targets and a normalized gripper target."""
+        """Keep simultaneous arm and gripper targets in one JointState."""
 
+        if not positions:
+            raise ValueError("at least one joint target is required")
+        if positions.keys() == {GRIPPER_NAME}:
+            return self.publish_gripper(positions[GRIPPER_NAME])
         allowed = set(ACTIVE_ARM_JOINT_NAMES) | {GRIPPER_NAME}
         unknown = set(positions) - allowed
         if unknown:
@@ -446,7 +456,7 @@ class RflyarmTaskClient(Node):
         return previous
 
     def publish_gripper(self, normalized: float) -> int:
-        """Publish a normalized gripper position on ``/joint_command``."""
+        """Keep an independent gripper target out of the arm's depth-one queue."""
 
         value = float(normalized)
         if (
@@ -458,14 +468,15 @@ class RflyarmTaskClient(Node):
                 f"[{GRIPPER_NORMALIZED_MIN:.1f}, "
                 f"{GRIPPER_NORMALIZED_MAX:.1f}]"
             )
-        return self.publish_joint_targets({GRIPPER_NAME: value})
+        previous = self.joint_sequence
+        self.gripper_publisher.publish(Float64(data=value))
+        return previous
 
     def publish_gripper_angle_rad(self, angle_rad: float) -> int:
         """Publish a physical-angle target through the normalized ROS topic.
 
         This is intentionally an explicit compatibility helper for internal
-        callers and tests; the public ``/joint_command`` contract remains
-        normalized.
+        callers and tests. Both public command interfaces use normalized values.
         """
 
         return self.publish_gripper(gripper_angle_rad_to_normalized(angle_rad))
@@ -559,7 +570,7 @@ class RflyarmTaskClient(Node):
         arm_speed_limit_rad_s: float = ARM_SPEED_LIMIT_RAD_S,
         stable_duration_s: float = GRIPPER_STABLE_DURATION_S,
     ) -> None:
-        """Wait for a normalized gripper target from ``/joint_command``."""
+        """Wait for the measured gripper to reach a normalized target."""
 
         self.wait_for_gripper_normalized(
             target,
@@ -739,35 +750,6 @@ class RflyarmTaskClient(Node):
             ),
             f"bulb state in {sorted(expected)}",
         )
-
-
-def start_simulator() -> subprocess.Popen:
-    """Start the fixed public launcher without obsolete command-line flags."""
-
-    if not SIMULATION_LAUNCHER.is_file() or not os.access(SIMULATION_LAUNCHER, os.X_OK):
-        raise FileNotFoundError(f"Simulation launcher not found: {SIMULATION_LAUNCHER}")
-    return subprocess.Popen(
-        [str(SIMULATION_LAUNCHER)],
-        cwd=PROJECT_ROOT,
-        start_new_session=True,
-    )
-
-
-def stop_simulator(simulator: subprocess.Popen | None) -> None:
-    if simulator is None or simulator.poll() is not None:
-        return
-    try:
-        os.killpg(simulator.pid, signal.SIGTERM)
-    except ProcessLookupError:
-        return
-    try:
-        simulator.wait(timeout=10.0)
-    except subprocess.TimeoutExpired:
-        try:
-            os.killpg(simulator.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        simulator.wait()
 
 
 __all__ = [

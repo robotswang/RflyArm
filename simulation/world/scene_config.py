@@ -1,13 +1,14 @@
 """Bindings for the Rflyarm entities authored in the collected stage."""
 
-from pathlib import Path
+from rflyarm.core.assets import REPO_ROOT as REPO_ROOT, WORLD_DIR
 
 import isaaclab.sim as sim_utils
 from isaaclab.actuators import ImplicitActuatorCfg
 from isaaclab.assets import ArticulationCfg, RigidObjectCfg
 from isaaclab.scene import InteractiveSceneCfg
 from isaaclab.sensors import CameraCfg
-from isaaclab.utils.configclass import configclass
+from isaaclab.utils import configclass
+from isaaclab_isaacsim.renderers import IsaacRtxRendererCfg
 
 from simulation.robot.spec import (
     ARM_DRIVE_DAMPING,
@@ -16,10 +17,9 @@ from simulation.robot.spec import (
 )
 
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 # The newly collected stage is self-contained and includes the environment,
 # Rflyarm, room textures, bulbs, and camera under their final prim paths.
-COLLECTED_WORLD_DIR = REPO_ROOT / "Collected_World"
+COLLECTED_WORLD_DIR = WORLD_DIR
 WORLD_STAGE_USD = COLLECTED_WORLD_DIR / "World0.usd"
 RFLYARM_PRIM_PATH = "/World/layout/rflyarm"
 RFLYARM_BODY_PRIM_PATH = f"{RFLYARM_PRIM_PATH}/Geometry/world/flight_base"
@@ -99,7 +99,7 @@ class RflyarmSceneCfg(InteractiveSceneCfg):
                     "^(?!gripper_joint_)(?!arm_joint[1-6]$)"
                     "(?!joint_wrist[12]$)(?!joint_fore[123]$).*$"
                 ],
-                effort_limit_sim=10000.0,
+                joint_effort_limit=10000.0,
                 stiffness=10000.0,
                 damping=1000.0,
             ),
@@ -107,7 +107,7 @@ class RflyarmSceneCfg(InteractiveSceneCfg):
             # tendon couples it to arm_joint2 and arm_joint3.
             "flight_arm": ImplicitActuatorCfg(
                 joint_names_expr=["^arm_joint[123]$", "^arm_joint[56]$"],
-                effort_limit_sim=500.0,
+                joint_effort_limit=500.0,
                 stiffness=ARM_DRIVE_STIFFNESS,
                 damping=ARM_DRIVE_DAMPING,
             ),
@@ -116,7 +116,7 @@ class RflyarmSceneCfg(InteractiveSceneCfg):
             # authored in rflyarm_flu.usda.
             "flight_gripper": ImplicitActuatorCfg(
                 joint_names_expr=["^gripper_joint_r1$"],
-                effort_limit_sim=10_000_000.0,
+                joint_effort_limit=10_000_000.0,
                 stiffness=200.0,
                 damping=5.0,
             ),
@@ -135,6 +135,7 @@ class RflyarmSceneCfg(InteractiveSceneCfg):
         width=640,
         # Keep a color AOV active. A depth-only RTX render product switches
         # Kit into its global "No Rendering" mode and blacks out the viewport.
+        renderer_cfg=IsaacRtxRendererCfg(),
         data_types=["rgb", "distance_to_image_plane"],
         spawn=sim_utils.PinholeCameraCfg(
             focal_length=10.5,
@@ -156,6 +157,7 @@ class RflyarmSceneCfg(InteractiveSceneCfg):
         update_latest_camera_pose=True,
         height=480,
         width=640,
+        renderer_cfg=IsaacRtxRendererCfg(),
         data_types=["rgb", "distance_to_image_plane"],
         spawn=sim_utils.PinholeCameraCfg(
             focal_length=10.5,

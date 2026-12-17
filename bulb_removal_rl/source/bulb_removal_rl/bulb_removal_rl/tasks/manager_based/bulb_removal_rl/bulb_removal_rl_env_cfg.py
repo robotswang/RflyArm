@@ -6,8 +6,6 @@
 from __future__ import annotations
 
 import math
-import sys
-from pathlib import Path
 
 import isaaclab.sim as sim_utils
 from isaaclab.actuators import ImplicitActuatorCfg
@@ -22,44 +20,27 @@ from isaaclab.managers import TerminationTermCfg as DoneTerm
 from isaaclab.scene import InteractiveSceneCfg
 from isaaclab.sensors.frame_transformer.frame_transformer_cfg import FrameTransformerCfg, OffsetCfg
 from isaaclab.utils.configclass import configclass
-from isaaclab_physx.physics import PhysxCfg
+from isaaclab.visualizers import VisualizerCfg
+from isaaclab_isaacsim.physics import PhysxCfg
+from isaaclab_isaacsim.sim.schemas import PhysxArticulationCfg, PhysxCollisionCfg, PhysxRigidBodyCfg
+from isaaclab.sim.spawners.materials import UsdPhysicsRigidBodyMaterialCfg
 
-from . import mdp
-
-
-PARENT_REPO_ROOT = Path(__file__).resolve().parents[7]
-RFLYARM_USD = PARENT_REPO_ROOT / "Collected_World/SubUSDs/rflyarm_flu.usda"
-TARGET_BULB_USD = PARENT_REPO_ROOT / "Collected_World/SubUSDs/target_bulb.usd"
-ROBOT_SPEC = PARENT_REPO_ROOT / "simulation/robot/spec.py"
-for _asset_path in (RFLYARM_USD, TARGET_BULB_USD, ROBOT_SPEC):
-    if not _asset_path.is_file():
-        raise FileNotFoundError(f"Required parent-repository asset is missing: {_asset_path}")
-
-_parent_repo = str(PARENT_REPO_ROOT)
-if _parent_repo not in sys.path:
-    sys.path.insert(0, _parent_repo)
-
-from simulation.robot.spec import (  # noqa: E402
+from learning.rl_common.assets import RFLYARM_USD, TARGET_BULB_USD
+from rflyarm.core.robot_spec import (
+    ACTIVE_JOINT_NAMES as ROBOT_ACTIVE_JOINT_NAMES,
+    ARM_TCP_OFFSET_Z_M,
+    DEFAULT_ACTIVE_JOINT_LIMITS_RAD,
     GRIPPER_JOINT_NAMES,
     GRIPPER_POSITION_SIGNS,
 )
 
-ACTIVE_JOINT_NAMES = ["arm_joint1", "arm_joint2", "arm_joint3", "arm_joint5", "arm_joint6"]
-# The USD limits are authored in degrees and converted to radians by Isaac Lab.
-# They are retained here for documentation.  The action term follows Open
-# Drawer and sends an unclipped position offset from q_default; joint limits
-# remain enforced by the asset/PhysX articulation, without a separate
-# limit-based RL termination.
-ARM_JOINT_LIMITS = {
-    "arm_joint1": (-math.pi, math.pi),
-    "arm_joint2": (math.radians(-45.0), math.radians(30.0)),
-    "arm_joint3": (math.radians(-45.0), math.radians(60.0)),
-    "arm_joint5": (math.radians(-90.0), math.radians(90.0)),
-    "arm_joint6": (math.radians(-90.0), math.radians(90.0)),
-}
-# Zero action means q_default.  As in Open Drawer, clipping is left to the
-# configured RL wrapper/asset policy.
-ARM_ZERO_JOINT_ACTION = (0.0, 0.0, 0.0, 0.0, 0.0)
+from . import mdp
+
+
+ACTIVE_JOINT_NAMES = list(ROBOT_ACTIVE_JOINT_NAMES)
+# The action term sends unclipped offsets. PhysX enforces the asset limits.
+ARM_JOINT_LIMITS = dict(DEFAULT_ACTIVE_JOINT_LIMITS_RAD)
+ARM_ZERO_JOINT_ACTION = (0.0,) * len(ACTIVE_JOINT_NAMES)
 GRIPPER_JOINT_NAME = "gripper_joint_r1"
 ACTION_CONTROLLED_JOINT_NAMES = [*ACTIVE_JOINT_NAMES, GRIPPER_JOINT_NAME]
 SCREW_JOINT_NAME = "ceiling_screw_joint"
@@ -95,7 +76,7 @@ CEILING_SIZE = (1.5, 1.5, 0.04)
 
 # TCP is defined in the link_6 local frame: p_TCP_world =
 # p_link6_world + R_link6_world @ (0, 0, 0.16).
-TCP_OFFSET = (0.0, 0.0, 0.16)
+TCP_OFFSET = (0.0, 0.0, ARM_TCP_OFFSET_Z_M)
 # Centers of the distal inner edges of the gripper_l2/r2 meshes, expressed in
 # each rigid body's local frame.  These are physical mesh endpoints, not the
 # centers of the long finger pads; the TCP remains an independent frame.
@@ -144,7 +125,7 @@ class BulbRemovalSceneCfg(InteractiveSceneCfg):
         prim_path="/World/ground",
         spawn=sim_utils.GroundPlaneCfg(
             size=(100.0, 100.0),
-            physics_material=sim_utils.PhysxRigidBodyMaterialCfg(
+            physics_material=UsdPhysicsRigidBodyMaterialCfg(
                 static_friction=0.8,
                 dynamic_friction=0.7,
                 restitution=0.0,
@@ -157,8 +138,8 @@ class BulbRemovalSceneCfg(InteractiveSceneCfg):
         spawn=sim_utils.UsdFileCfg(
             func=mdp.spawn_rflyarm,
             usd_path=str(RFLYARM_USD),
-            articulation_props=sim_utils.PhysxArticulationRootPropertiesCfg(
-                fix_root_link=True,
+            fix_root_link=True,
+            articulation_props=PhysxArticulationCfg(
                 enabled_self_collisions=False,
                 solver_position_iteration_count=128,
                 solver_velocity_iteration_count=32,
@@ -187,22 +168,22 @@ class BulbRemovalSceneCfg(InteractiveSceneCfg):
                     "^(?!gripper_joint_)(?!arm_joint[1-6]$)"
                     "(?!joint_wrist[12]$)(?!joint_fore[123]$).*$"
                 ],
-                effort_limit_sim=10_000.0,
-                velocity_limit_sim=5.0,
+                joint_effort_limit=10_000.0,
+                joint_velocity_limit=5.0,
                 stiffness=10_000.0,
                 damping=1_000.0,
             ),
             "arm": ImplicitActuatorCfg(
                 joint_names_expr=["^arm_joint[123]$", "^arm_joint[56]$"],
-                effort_limit_sim=500.0,
-                velocity_limit_sim=5.0,
+                joint_effort_limit=500.0,
+                joint_velocity_limit=5.0,
                 stiffness=4_000.0,
                 damping=100.0,
             ),
             "gripper": ImplicitActuatorCfg(
                 joint_names_expr=[f"^{GRIPPER_JOINT_NAME}$"],
-                effort_limit_sim=10_000_000.0,
-                velocity_limit_sim=5.0,
+                joint_effort_limit=10_000_000.0,
+                joint_velocity_limit=5.0,
                 stiffness=200.0,
                 damping=5.0,
             ),
@@ -215,8 +196,8 @@ class BulbRemovalSceneCfg(InteractiveSceneCfg):
             func=mdp.spawn_ceiling_bulb,
             usd_path=str(TARGET_BULB_USD),
             scale=(0.5, 0.5, 0.5),
-            articulation_props=sim_utils.PhysxArticulationRootPropertiesCfg(
-                fix_root_link=True,
+            fix_root_link=True,
+            articulation_props=PhysxArticulationCfg(
                 enabled_self_collisions=False,
             ),
         ),
@@ -279,15 +260,15 @@ class BulbRemovalSceneCfg(InteractiveSceneCfg):
         ),
         spawn=sim_utils.CuboidCfg(
             size=CEILING_SIZE,
-            rigid_props=sim_utils.PhysxRigidBodyPropertiesCfg(
-                kinematic_enabled=True,
-                disable_gravity=True,
-            ),
-            collision_props=sim_utils.PhysxCollisionPropertiesCfg(
+            rigid_props=[
+                sim_utils.UsdPhysicsRigidBodyCfg(kinematic_enabled=True),
+                PhysxRigidBodyCfg(disable_gravity=True),
+            ],
+            collision_props=PhysxCollisionCfg(
                 contact_offset=0.002,
                 rest_offset=0.0,
             ),
-            physics_material=sim_utils.PhysxRigidBodyMaterialCfg(
+            physics_material=UsdPhysicsRigidBodyMaterialCfg(
                 static_friction=0.7,
                 dynamic_friction=0.6,
                 restitution=0.0,
@@ -544,19 +525,10 @@ class BulbRemovalRlEnvCfg(ManagerBasedRLEnvCfg):
         # Match Open Drawer: 8 seconds at 60 Hz gives 480 control steps.
         self.episode_length_s = 8.0
 
-        self.viewer.eye = (1.8, -1.8, 1.4)
-        self.viewer.lookat = (0.0, 0.0, 0.58)
+        self.sim.visualizer_cfgs = VisualizerCfg(eye=(1.8, -1.8, 1.4), lookat=(0.0, 0.0, 0.58))
 
         self.sim.dt = 1.0 / 60.0
         self.sim.render_interval = self.decimation
-        self.sim.render.enable_translucency = True
-        self.sim.render.rendering_mode = "quality"
-        # The imported RFlyArm links contain same-named visual children.  The
-        # recursive PhysX tensor matcher otherwise probes those non-rigid
-        # children for every environment and emits thousands of warnings.
-        render_settings = dict(self.sim.render.carb_settings or {})
-        render_settings["/physics/tensors/recursiveLeafPatternMatch"] = False
-        self.sim.render.carb_settings = render_settings
         self.sim.physics = PhysxCfg(
             bounce_threshold_velocity=0.01,
             friction_correlation_distance=0.00625,

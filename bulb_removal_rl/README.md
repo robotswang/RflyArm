@@ -16,24 +16,28 @@
 
 ## 安装
 
+请先按[根目录安装说明](../README.md#安装)配置 Isaac Lab 3.1.0、Isaac Sim 6.2.0 和配套的 RSL-RL，再安装本任务。
+
 ```bash
 cd ~/RflyArm/bulb_removal_rl
-~/IsaacLab/isaaclab.sh -p -m pip install -e \
+uv pip install --python ~/IsaacLab/.venv/bin/python -e \
   source/bulb_removal_rl
 ```
 
 ## 验证
 
+[公共模块与回归验证](../learning/rl_common/README.md) 说明了如何检查策略输入、局部重置和分项奖励。
+
 列出已注册环境，确认安装成功：
 
 ```bash
-~/IsaacLab/isaaclab.sh -p scripts/list_envs.py
+~/IsaacLab/.venv/bin/python scripts/list_envs.py
 ```
 
 运行零动作代理：
 
 ```bash
-~/IsaacLab/isaaclab.sh -p scripts/zero_agent.py \
+~/IsaacLab/.venv/bin/python scripts/zero_agent.py \
   --task Isaac-RFlyArm-BulbRemoval-v0 \
   --num_envs 1
 ```
@@ -44,12 +48,12 @@ cd ~/RflyArm/bulb_removal_rl
 运行随机动作代理：
 
 ```bash
-~/IsaacLab/isaaclab.sh -p scripts/random_agent.py \
+~/IsaacLab/.venv/bin/python scripts/random_agent.py \
   --task Isaac-RFlyArm-BulbRemoval-v0 \
   --num_envs 1
 ```
 
-所有脚本默认打开 Kit 窗口。无界面运行追加 `--viz none`，结束时按 `Ctrl+C`。
+零动作和随机动作代理默认打开 Kit 窗口。追加 `--viz none --max_steps 100` 可无界面运行 100 步，也可按 `Ctrl+C` 结束。
 
 ## 动作
 
@@ -108,7 +112,7 @@ TCP 定义在 `link_6` 局部系：`p_TCP_world = p_link6_world + R_link6_world 
 
 ```bash
 cd ~/RflyArm/bulb_removal_rl
-~/IsaacLab/isaaclab.sh -p scripts/rsl_rl/train.py \
+~/IsaacLab/.venv/bin/python scripts/rsl_rl/train.py \
   --task Isaac-RFlyArm-BulbRemoval-v0 \
   --num_envs 4096 \
   --max_iterations 10000 \
@@ -122,7 +126,7 @@ cd ~/RflyArm/bulb_removal_rl
 
 ```bash
 cd ~/RflyArm/bulb_removal_rl
-~/IsaacLab/isaaclab.sh -p scripts/rsl_rl/train.py \
+~/IsaacLab/.venv/bin/python scripts/rsl_rl/train.py \
   --task Isaac-RFlyArm-BulbRemoval-v0 \
   --num_envs 4096 \
   --max_iterations 100000 \
@@ -144,7 +148,7 @@ PPO 超参：actor/critic 均为 `[256, 128, 64]` ELU MLP，`num_steps_per_env=9
 
 ```bash
 cd ~/RflyArm/bulb_removal_rl
-~/IsaacLab/isaaclab.sh -p scripts/rsl_rl/play.py \
+~/IsaacLab/.venv/bin/python scripts/rsl_rl/play.py \
   --task Isaac-RFlyArm-BulbRemoval-v0 \
   --num_envs 1 \
   --checkpoint logs/rsl_rl/bulb_removal_30deg/2026-08-16_01-51-15/model_9000.pt \
@@ -159,7 +163,7 @@ cd ~/RflyArm/bulb_removal_rl
 
 ```bash
 cd ~/RflyArm/bulb_removal_rl
-~/IsaacLab/isaaclab.sh -p scripts/rsl_rl/play.py \
+~/IsaacLab/.venv/bin/python scripts/rsl_rl/play.py \
   --task Isaac-RFlyArm-BulbRemoval-v0 \
   --num_envs 1 \
   --checkpoint logs/rsl_rl/bulb_removal_30deg/2026-08-16_01-51-15/model_9000.pt \

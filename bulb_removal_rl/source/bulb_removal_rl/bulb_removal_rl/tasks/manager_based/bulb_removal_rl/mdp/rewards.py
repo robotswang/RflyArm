@@ -5,10 +5,11 @@
 
 from __future__ import annotations
 
-import math
 from typing import TYPE_CHECKING
 
 import torch
+
+from learning.rl_common.reward_math import alignment_reward, approach_reward, rotation_milestones
 
 from isaaclab.managers import ManagerTermBase, RewardTermCfg, SceneEntityCfg
 from isaaclab.utils.math import matrix_from_quat
@@ -51,12 +52,7 @@ def approach_ee_bulb(env: ManagerBasedRLEnv, scale: float) -> torch.Tensor:
         scale: Exponential distance scale in meters; must be positive.
     """
 
-    scale_value = float(scale)
-    if scale_value <= 0.0:
-        raise ValueError(f"approach reward scale must be positive, got {scale_value}")
-
-    distance = torch.linalg.norm(tcp_to_bulb(env), dim=-1)
-    return torch.exp(-distance / scale_value)
+    return approach_reward(tcp_to_bulb(env), scale)
 
 
 def _align_ee_bulb_dot(env: ManagerBasedRLEnv) -> torch.Tensor:
@@ -84,9 +80,7 @@ def align_ee_bulb(env: ManagerBasedRLEnv) -> torch.Tensor:
     non-vanishing angular slope across the full ``[0^\circ, 180^\circ]`` range.
     """
 
-    score = _align_ee_bulb_dot(env)
-    score = torch.clamp(score, -1.0 + 1e-6, 1.0 - 1e-6)
-    return 1.0 - torch.acos(score) / math.pi
+    return alignment_reward(_align_ee_bulb_dot(env))
 
 
 def _graspable_tcp_x_mask(env: ManagerBasedRLEnv) -> torch.Tensor:
@@ -440,13 +434,5 @@ def multi_stage_rotate(
         fingertip_world_x_threshold,
         gripper_closed_threshold,
         gripper_asset_cfg,
-    ).to(angle.dtype)
-
-    rotate_easy = (
-        (angle > float(target_angle_rad) * (1.0 / 30.0)).to(angle.dtype)
-        * 0.5
-        * is_effective_grasp
     )
-    rotate_medium = (angle > float(target_angle_rad) * (20.0 / 30.0)).to(angle.dtype) * is_effective_grasp
-    rotate_hard = (angle > float(target_angle_rad)).to(angle.dtype) * is_effective_grasp
-    return rotate_easy + rotate_medium + rotate_hard
+    return rotation_milestones(angle, is_effective_grasp, target_angle_rad)

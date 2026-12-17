@@ -7,7 +7,6 @@
 
 import argparse
 import contextlib
-import sys
 
 import gymnasium as gym
 import torch
@@ -16,12 +15,8 @@ import isaaclab_tasks  # noqa: F401
 
 with contextlib.suppress(ImportError):
     import isaaclab_tasks_experimental  # noqa: F401
-from isaaclab_tasks.utils import (
-    add_launcher_args,
-    launch_simulation,
-    resolve_task_config,
-    setup_preset_cli,
-)
+from isaaclab.app import add_launcher_args, launch_simulation
+from isaaclab_tasks.utils import resolve_task_config, setup_preset_cli
 
 # add argparse arguments
 parser = argparse.ArgumentParser(description="Random agent for Isaac Lab environments.")
@@ -41,7 +36,6 @@ add_launcher_args(parser)
 # simple agents should open Kit visualizer by default
 parser.set_defaults(visualizer=["kit"])
 args_cli, hydra_args = setup_preset_cli(parser)
-sys.argv = [sys.argv[0]] + hydra_args
 
 import bulb_removal_hover_rl.tasks  # noqa: F401
 
@@ -52,7 +46,7 @@ def main():
     torch.manual_seed(42)
 
     # parse configuration via Hydra (supports preset selection, e.g. env.sim.physics=newton_mjwarp)
-    env_cfg, _ = resolve_task_config(args_cli.task, "")
+    env_cfg, _ = resolve_task_config(args_cli.task, None, overrides=hydra_args)
 
     with launch_simulation(env_cfg, args_cli):
         # override with CLI arguments

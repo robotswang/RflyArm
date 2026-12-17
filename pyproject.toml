@@ -1,0 +1,4 @@
+[tool.pytest.ini_options]
+testpaths = ["tests", "test/test_gripper_slew.py", "bulb_removal_il/tests", "bulb_removal_hover_il/tests"]
+addopts = "--import-mode=importlib"
+markers = ["ros: runs with the system ROS 2 Python packages"]

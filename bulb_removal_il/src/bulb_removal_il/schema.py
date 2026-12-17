@@ -14,30 +14,29 @@ from collections.abc import Sequence
 
 import numpy as np
 
-ARM_JOINT_NAMES: tuple[str, ...] = (
-    "arm_joint1",
-    "arm_joint2",
-    "arm_joint3",
-    "arm_joint5",
-    "arm_joint6",
+from learning.il_common.contract import (
+    ACTION_KEY,
+    ACTION_NAMES,
+    ARM_JOINT_LIMITS_RAD,
+    ARM_JOINT_NAMES,
+    CONTROL_HZ,
+    DATASET_FPS,
+    GRIPPER_MAX_ANGLE_RAD,
+    GRIPPER_MIN_ANGLE_RAD,
+    GRIPPER_NAME,
+    HAND_IMAGE_KEY,
+    HEAD_IMAGE_KEY,
+    IMAGE_CHANNELS,
+    IMAGE_HEIGHT,
+    IMAGE_KEYS,
+    IMAGE_WIDTH,
+    SIM_PHYSICS_HZ,
+    STATE_KEY,
 )
-GRIPPER_NAME = "gripper"
-ACTION_NAMES: tuple[str, ...] = (*ARM_JOINT_NAMES, GRIPPER_NAME)
+
 STATE_NAMES: tuple[str, ...] = (*ARM_JOINT_NAMES, f"{GRIPPER_NAME}_angle_rad")
 
-ACTION_KEY = "action"
-STATE_KEY = "observation.state"
-HEAD_IMAGE_KEY = "observation.images.head"
-HAND_IMAGE_KEY = "observation.images.hand"
-IMAGE_KEYS: tuple[str, ...] = (HEAD_IMAGE_KEY, HAND_IMAGE_KEY)
 TASK_DESCRIPTION = "rotate ceiling bulb once"
-
-DATASET_FPS = 50
-CONTROL_HZ = 50
-SIM_PHYSICS_HZ = 250
-IMAGE_HEIGHT = 480
-IMAGE_WIDTH = 640
-IMAGE_CHANNELS = 3
 
 PLATFORM_NOMINAL_XY = (0.06, -0.20)
 # The platform translates while the bulb remains fixed in world coordinates.
@@ -52,15 +51,6 @@ PRE_ROTATION_RAD = math.radians(1.0)
 EFFECTIVE_GRASP_TCP_DISTANCE_M = 0.010
 EFFECTIVE_GRIPPER_CLOSED_RAD = -0.40
 
-ARM_JOINT_LIMITS_RAD: tuple[tuple[float, float], ...] = (
-    (-math.pi, math.pi),
-    (math.radians(-45.0), math.radians(30.0)),
-    (math.radians(-45.0), math.radians(60.0)),
-    (math.radians(-90.0), math.radians(90.0)),
-    (math.radians(-90.0), math.radians(90.0)),
-)
-GRIPPER_MIN_ANGLE_RAD = -math.pi / 6.0
-GRIPPER_MAX_ANGLE_RAD = math.pi / 6.0
 NORMALIZED_GRIPPER_STATE_ENV = "RFLYARM_IL_NORMALIZED_GRIPPER_STATE"
 POLICY_JOINT_LIMIT_MARGIN_RAD = 1.0e-5
 

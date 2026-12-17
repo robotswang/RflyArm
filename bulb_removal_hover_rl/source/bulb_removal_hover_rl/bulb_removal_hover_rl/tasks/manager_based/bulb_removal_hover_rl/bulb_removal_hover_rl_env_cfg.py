@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import math
-from pathlib import Path
 
 import isaaclab.sim as sim_utils
 from isaaclab.actuators import ImplicitActuatorCfg
@@ -26,20 +25,22 @@ from isaaclab.scene import InteractiveSceneCfg
 from isaaclab.sensors import ContactSensorCfg
 from isaaclab.sensors.frame_transformer.frame_transformer_cfg import FrameTransformerCfg, OffsetCfg
 from isaaclab.utils.configclass import configclass
-from isaaclab_physx.physics import PhysxCfg
+from isaaclab.visualizers import VisualizerCfg
+from isaaclab_isaacsim.physics import PhysxCfg
+from isaaclab_isaacsim.sim.schemas import PhysxArticulationCfg
+
+from learning.rl_common.assets import RFLYARM_USD, TARGET_BULB_USD
+from rflyarm.core.robot_spec import (
+    ACTIVE_JOINT_NAMES as ROBOT_ACTIVE_JOINT_NAMES,
+    ARM_TCP_OFFSET_Z_M,
+    GRIPPER_JOINT_NAMES,
+    GRIPPER_POSITION_SIGNS,
+)
 
 from . import mdp
-from .mdp.spec import ACTIVE_JOINT_NAMES, GRIPPER_JOINT_NAMES, GRIPPER_POSITION_SIGNS
 
 
-PARENT_REPO_ROOT = Path(__file__).resolve().parents[7]
-RFLYARM_USD = PARENT_REPO_ROOT / "Collected_World/SubUSDs/rflyarm_flu.usda"
-TARGET_BULB_USD = PARENT_REPO_ROOT / "Collected_World/SubUSDs/target_bulb.usd"
-for _asset_path in (RFLYARM_USD, TARGET_BULB_USD):
-    if not _asset_path.is_file():
-        raise FileNotFoundError(f"Required parent-repository asset is missing: {_asset_path}")
-
-ACTIVE_JOINT_NAMES = list(ACTIVE_JOINT_NAMES)
+ACTIVE_JOINT_NAMES = list(ROBOT_ACTIVE_JOINT_NAMES)
 GRIPPER_JOINT_NAME = "gripper_joint_r1"
 ACTION_CONTROLLED_JOINT_NAMES = [*ACTIVE_JOINT_NAMES, GRIPPER_JOINT_NAME]
 SCREW_JOINT_NAME = "ceiling_screw_joint"
@@ -80,7 +81,7 @@ BULB_POSITION = tuple(
 )
 BULB_ORIENTATION_XYZW = (0.0, -math.sqrt(0.5), 0.0, math.sqrt(0.5))
 
-TCP_OFFSET = (0.0, 0.0, 0.16)
+TCP_OFFSET = (0.0, 0.0, ARM_TCP_OFFSET_Z_M)
 RIGHT_FINGERTIP_OFFSET = (-0.01406497, 0.10736100, -0.00770000)
 LEFT_FINGERTIP_OFFSET = (0.01406497, 0.10736100, -0.00770000)
 BULB_GRASP_OFFSET = (0.0, 0.0, -0.059375)
@@ -114,8 +115,8 @@ class BulbRemovalHoverSceneCfg(InteractiveSceneCfg):
             func=mdp.spawn_rflyarm,
             usd_path=str(RFLYARM_USD),
             activate_contact_sensors=True,
-            articulation_props=sim_utils.PhysxArticulationRootPropertiesCfg(
-                fix_root_link=False,
+            fix_root_link=False,
+            articulation_props=PhysxArticulationCfg(
                 enabled_self_collisions=False,
                 solver_position_iteration_count=128,
                 solver_velocity_iteration_count=32,
@@ -146,22 +147,22 @@ class BulbRemovalHoverSceneCfg(InteractiveSceneCfg):
                     "^(?!gripper_joint_)(?!arm_joint[1-6]$)"
                     "(?!joint_wrist[12]$)(?!joint_fore[123]$).*$"
                 ],
-                effort_limit_sim=10_000.0,
-                velocity_limit_sim=5.0,
+                joint_effort_limit=10_000.0,
+                joint_velocity_limit=5.0,
                 stiffness=10_000.0,
                 damping=1_000.0,
             ),
             "arm": ImplicitActuatorCfg(
                 joint_names_expr=["^arm_joint[123]$", "^arm_joint[56]$"],
-                effort_limit_sim=500.0,
-                velocity_limit_sim=1.0,
+                joint_effort_limit=500.0,
+                joint_velocity_limit=1.0,
                 stiffness=4_000.0,
                 damping=100.0,
             ),
             "gripper": ImplicitActuatorCfg(
                 joint_names_expr=[f"^{GRIPPER_JOINT_NAME}$"],
-                effort_limit_sim=10_000_000.0,
-                velocity_limit_sim=5.0,
+                joint_effort_limit=10_000_000.0,
+                joint_velocity_limit=5.0,
                 stiffness=200.0,
                 damping=5.0,
             ),
@@ -174,8 +175,8 @@ class BulbRemovalHoverSceneCfg(InteractiveSceneCfg):
             func=mdp.spawn_ceiling_bulb,
             usd_path=str(TARGET_BULB_USD),
             scale=(0.5, 0.5, 0.5),
-            articulation_props=sim_utils.PhysxArticulationRootPropertiesCfg(
-                fix_root_link=True,
+            fix_root_link=True,
+            articulation_props=PhysxArticulationCfg(
                 enabled_self_collisions=False,
             ),
         ),
@@ -662,8 +663,7 @@ class BulbRemovalHoverRlEnvCfg(ManagerBasedRLEnvCfg):
         self.decimation = 2
         self.episode_length_s = 8.0
 
-        self.viewer.eye = (1.8, -1.8, 1.4)
-        self.viewer.lookat = (0.0, 0.0, 0.58)
+        self.sim.visualizer_cfgs = VisualizerCfg(eye=(1.8, -1.8, 1.4), lookat=(0.0, 0.0, 0.58))
 
         self.sim.dt = 1.0 / 100.0
         self.sim.render_interval = self.decimation
@@ -673,9 +673,6 @@ class BulbRemovalHoverRlEnvCfg(ManagerBasedRLEnvCfg):
             enable_external_forces_every_iteration=True,
             solve_articulation_contact_last=True,
         )
-        render_settings = dict(self.sim.render.carb_settings or {})
-        render_settings["/physics/tensors/recursiveLeafPatternMatch"] = False
-        self.sim.render.carb_settings = render_settings
 
 
 @configclass

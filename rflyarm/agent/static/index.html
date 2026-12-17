@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>RflyArm · 仿真实验台</title>
+  <link rel="stylesheet" href="/console.css">
+  <script type="module" src="/console.js"></script>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="spark" viewBox="0 0 24 24"><path d="M10 3C9 9 8 11 2 12c6 1 7 3 8 9 1-6 2-8 8-9-6-1-7-3-8-9Z"/><path d="M19 2v6m3-3h-6m4 12v4m-2-2h4"/></symbol>
+  <symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l14-8Z" fill="currentColor"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m12 6V3h-6M3 15v6h6m12-6v6h-6"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="height" viewBox="0 0 24 24"><path d="M12 17V3m-5 5 5-5 5 5M4 21h16M6 17h12"/></symbol>
+  <symbol id="speed" viewBox="0 0 24 24"><path d="M3 19a10 10 0 1 1 18 0H3Zm9-5 5-6"/><circle cx="12" cy="14" r="1.3"/></symbol>
+  <symbol id="grip" viewBox="0 0 24 24"><path d="m5 3-2 6 5 7h8l5-7-2-6M8 16v5h8v-5M8 3l1 5m7-5-1 5"/></symbol>
+  <symbol id="loc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><circle cx="12" cy="12" r="2"/></symbol>
+  <symbol id="graph" viewBox="0 0 24 24"><path d="M3 4v16h18M6 14l4-5 4 3 6-8"/></symbol>
+  <symbol id="fly" viewBox="0 0 24 24"><path d="M21 3 3 10l8 3 3 8Z M11 13 21 3"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+  <symbol id="compose" viewBox="0 0 24 24"><path d="M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6m-12 3 1-4L19 2l3 3-10 10Z"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 3 6v6c0 5 6 9 9 10 3-1 9-5 9-10V6Z M8 12l3 3 5-6"/></symbol>
+  <symbol id="camera" viewBox="0 0 24 24"><rect x="2" y="6" width="13" height="12" rx="2"/><path d="m15 10 7-4v12l-7-4Z"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 7V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm0 3h18"/></symbol>
+  <symbol id="code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-13-4 16"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+</svg>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 38 38" aria-hidden="true"><rect width="38" height="38" rx="11" fill="#5347e9"/><g fill="none" stroke="white" stroke-width="2.4" stroke-linejoin="round"><path d="M10 10 28 28M10 28 28 10"/><circle cx="10" cy="10" r="3.6" fill="#5347e9"/><circle cx="28" cy="10" r="3.6" fill="#5347e9"/><circle cx="10" cy="28" r="3.6" fill="#5347e9"/><circle cx="28" cy="28" r="3.6" fill="#5347e9"/><path d="M19 13l6 6-6 6-6-6Z" fill="white"/></g></svg>
+    RflyArm
+  </div>
+  <h1>仿真实验台</h1>
+  <span id="ros" class="connect"><i></i><span>连接中</span></span>
+  <div id="projectBanner" hidden>
+    <span id="projectName" role="status"></span>
+    <button id="stopProject" class="stopProject"><svg><use href="#stop"/></svg>停止项目</button>
+  </div>
+  <button id="power" disabled><svg><use href="#stop"/></svg><span>停止仿真</span></button>
+</header>
+<main>
+  <section id="viewport" aria-label="第三人称仿真实时画面">
+    <img id="frame" alt="Isaac Sim 飞行机械臂" hidden>
+    <div id="loading"><svg><use href="#camera"/></svg><span>等待连接仿真</span></div>
+    <div class="overlay cameraLabel"><i></i><b id="cameraState">等待画面</b><span>第三人称</span></div>
+    <button class="overlay" id="expandView" title="全屏预览" aria-label="全屏预览"><svg><use href="#expand"/></svg></button>
+    <div class="overlay timer"><svg><use href="#clock"/></svg>仿真时间 <span id="clockValue">--:--.--</span></div>
+    <div class="overlay simName">Isaac Sim</div>
+  </section>
+  <section id="panel" class="sheet">
+    <div class="tabs">
+      <button data-tab="status" aria-pressed="true">实时状态</button>
+      <button data-tab="logs" aria-pressed="false">运行日志</button>
+      <button data-tab="result" aria-pressed="false">实验结果</button>
+      <button id="export" class="plain" title="下载数据" aria-label="下载数据"><svg><use href="#download"/></svg></button>
+    </div>
+    <div id="status">
+      <div class="readouts">
+        <div><span><svg><use href="#height"/></svg>飞行高度</span><b id="alt">—</b> m</div>
+        <div><span><svg><use href="#speed"/></svg>线速度</span><b id="speedValue">—</b> m/s</div>
+        <div><span><svg><use href="#grip"/></svg>夹爪开度</span><b id="aperture">—</b> %</div>
+        <div><span><svg><use href="#fly"/></svg>平台状态</span><strong id="flight">—</strong></div>
+      </div>
+      <div class="position"><svg><use href="#loc"/></svg>世界坐标 (m)<div id="xyz"><span>X <b>—</b></span><span>Y <b>—</b></span><span>Z <b>—</b></span></div></div>
+      <div id="latest"></div>
+    </div>
+    <div id="logs" hidden></div>
+    <div id="result" hidden></div>
+  </section>
+  <aside class="sheet">
+    <div class="chatTitle">
+      <svg><use href="#spark"/></svg>
+      <div class="modes" role="group" aria-label="对话模式">
+        <button id="chatMode" aria-pressed="true">实验助手</button>
+        <button id="dialogueMode" aria-pressed="false">纯对话</button>
+      </div>
+      <span class="model">DeepSeek Flash</span>
+      <button id="experiments" aria-controls="lab" title="新建或打开目录。也可在实验助手输入「新建项目 名字」或「新建实验 名字」"><svg><use href="#folder"/></svg>新建实验</button>
+      <button class="plain" id="reset" title="清空对话" aria-label="清空对话"><svg><use href="#compose"/></svg></button>
+    </div>
+    <section id="conversation">
+      <div id="welcome">
+        <div class="orb"><svg><use href="#spark"/></svg></div>
+        <div id="dialogueIntro" hidden>
+          <h3>想聊点什么？</h3>
+          <p>可以讨论实验思路，也可以问其他问题。纯对话只回复文字，不读取仿真状态或执行操作。</p>
+        </div>
+        <div id="assistantIntro">
+          <h3>想做什么实验？</h3>
+          <p>告诉我你的实验目标。我会先列出操作步骤，等你确认后再控制仿真。</p>
+          <div class="ideas">
+            <button data-text="起飞到 1.5 米，稳定悬停 3 秒。"><svg><use href="#fly"/></svg>起飞至 1.5 米并悬停 3 秒<svg><use href="#arrow"/></svg></button>
+            <button data-text="闭合夹爪，保持 1 秒后重新张开。"><svg><use href="#grip"/></svg>测试夹爪开合<svg><use href="#arrow"/></svg></button>
+            <button data-text="根据当前仿真反馈，分析平台的高度、速度和夹爪状态。只分析，不执行动作。"><svg><use href="#graph"/></svg>分析当前仿真状态<svg><use href="#arrow"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <div id="messages" aria-live="polite"></div>
+    </section>
+    <div id="chatConfirm" class="decision" aria-live="polite" hidden></div>
+    <div id="feedback" role="alert" hidden></div>
+    <form id="composer" novalidate>
+      <div id="assistantDraft" class="draft">
+        <div id="prediction" aria-hidden="true" hidden><span></span><span></span></div>
+        <textarea id="assistantInput" rows="2" aria-label="实验要求" aria-autocomplete="inline" aria-describedby="shortcuts"
+                  autocomplete="off" maxlength="1500" placeholder="输入实验要求，或询问仿真状态…" required></textarea>
+      </div>
+      <textarea id="dialogueInput" class="draft" rows="2" aria-label="纯对话消息" aria-describedby="shortcuts"
+                autocomplete="off" maxlength="1500" placeholder="输入消息…" required disabled hidden></textarea>
+      <div class="composerTools">
+        <span id="actionHint"><svg><use href="#shield"/></svg>执行前确认</span>
+        <span id="dialogueHint" hidden>仅文字回复</span>
+        <button id="accept" type="button" tabindex="-1" hidden title="补全预测文字，Esc 取消"><kbd>Tab</kbd>补全</button>
+        <button id="send" title="发送 (Enter)" aria-label="发送" disabled><svg><use href="#up"/></svg></button>
+      </div>
+    </form>
+    <footer id="shortcuts"><span id="tabHint">Tab 补全 ·</span> Enter 发送 <span>·</span> Shift + Enter 换行</footer>
+  </aside>
+</main>
+<template id="decisionTemplate">
+  <strong></strong>
+  <p></p>
+  <div class="actions">
+    <button type="button" class="primary" data-accept></button>
+    <button type="button" class="secondary" data-cancel>取消</button>
+  </div>
+</template>
+<section id="lab" class="sheet" aria-labelledby="labTitle" hidden>
+  <div class="chatTitle">
+    <svg><use href="#code"/></svg><h2 id="labTitle">实验开发</h2>
+    <button id="stopLabProject" class="stopProject" hidden><svg><use href="#stop"/></svg>停止项目</button>
+    <button id="closeLab" class="plain">返回仿真实验台</button>
+  </div>
+  <div id="labBody">
+    <section class="directory">
+      <strong>实验目录</strong>
+      <select id="experimentTemplate" aria-label="新建实验模板">
+        <option value="blank">空白项目</option>
+        <option value="ros2">ROS 2 · Python 项目</option>
+        <option value="vision">ROS 2 · 相机视觉</option>
+        <option value="mapping">ROS 2 · 点云建图</option>
+        <option value="navigation">ROS 2 · 航点导航</option>
+        <option value="action">动作脚本</option>
+      </select>
+      <form id="newExperiment" novalidate>
+        <input id="experimentName" aria-label="实验目录名" placeholder="输入新目录名" maxlength="64" required autocomplete="off">
+        <button id="createExperiment" class="primary">新建</button>
+      </form>
+      <div id="experimentList" aria-label="已有实验"></div>
+    </section>
+    <section id="labIntro">
+      <svg><use href="#folder"/></svg>
+      <h3 id="introTitle">新建或打开实验</h3>
+      <p id="introText">新建空白项目，从对话开始编写代码。也可选择模板，或打开已有实验继续开发。</p>
+      <pre id="importPreview" hidden></pre>
+    </section>
+    <section id="workspace" hidden>
+      <div class="tabs">
+        <button id="projectChatTab" aria-pressed="false" hidden><svg><use href="#spark"/></svg>项目对话</button>
+        <button id="editorTab" aria-pressed="true">编辑脚本</button>
+        <button id="assistantCode" aria-pressed="false" hidden>单文件修改</button>
+        <button id="runsTab" aria-pressed="false">运行记录</button>
+      </div>
+      <div id="draftConflict" role="status" hidden>
+        <p id="draftWarning"></p>
+        <div class="actions">
+          <button id="downloadDraft" class="secondary"><svg><use href="#download"/></svg>下载草稿</button>
+          <button id="discardDraft" class="secondary">放弃草稿</button>
+          <button id="restoreDraft" class="primary">恢复到编辑器</button>
+        </div>
+      </div>
+      <section id="projectChat" aria-label="项目对话" hidden>
+        <div class="projectThread">
+          <div class="projectTitle">
+            <svg><use href="#folder"/></svg>
+            <strong id="chatProjectName"></strong>
+            <span id="projectFileCount"></span>
+          </div>
+          <div id="projectTranscript">
+            <div id="projectWelcome">
+              <div class="orb"><svg><use href="#spark"/></svg></div>
+              <h3>想在这个项目中实现什么？</h3>
+              <p>描述实验目标和预期输出。你可以先提问，也可以让我编写代码。文件改动会先展示给你审核。</p>
+              <div class="ideas">
+                <button data-prompt="订阅 /drone/pose，采集 30 个位姿样本，导出带时间戳的 CSV，并将采样数量写入 metrics.json。"><svg><use href="#loc"/></svg>采集飞行轨迹并导出 CSV<svg><use href="#arrow"/></svg></button>
+                <button data-prompt="从手部相机采集一帧 RGB 图像，用 OpenCV 检测轮廓，输出标注图和轮廓数量。"><svg><use href="#camera"/></svg>检测手部相机画面中的轮廓<svg><use href="#arrow"/></svg></button>
+              </div>
+            </div>
+            <div id="projectMessages" aria-live="polite"></div>
+            <div id="projectLoading" role="status" hidden><svg><use href="#spark"/></svg>正在分析项目并准备回复…</div>
+          </div>
+          <div id="projectError" role="alert" hidden></div>
+          <form id="projectComposer" novalidate>
+            <textarea id="projectInput" rows="3" placeholder="描述需求，或询问项目中的代码…" aria-label="项目开发需求" aria-describedby="projectPrivacy" autocomplete="off" maxlength="4000" required></textarea>
+            <div>
+              <span id="projectKeyHint">Enter 发送 · Shift + Enter 换行</span>
+              <button class="primary" id="projectSend" disabled><svg><use href="#up"/></svg>发送</button>
+            </div>
+          </form>
+          <p id="projectPrivacy">发送会将本项目已保存的全部源码、当前需求和最近对话提交给付费模型。请先移除敏感信息。</p>
+        </div>
+        <div id="projectReview" hidden>
+          <div class="reviewTitle">
+            <strong>待审核的更改</strong>
+            <span id="projectSummary"></span>
+          </div>
+          <div id="projectFiles" aria-label="建议的项目文件"></div>
+          <div class="fileBar">
+            <svg><use href="#code"/></svg>
+            <b id="previewPath"></b>
+            <button id="compareProject" title="切换已保存和建议的内容">查看原文</button>
+          </div>
+          <pre id="projectPreview" tabindex="0"></pre>
+          <div class="actions">
+            <button id="rejectProject" class="secondary">拒绝建议</button>
+            <button id="applyProject" class="primary">应用并保存</button>
+          </div>
+        </div>
+      </section>
+      <div id="editor">
+        <div id="fileTools" hidden>
+          <select id="fileSelect" aria-label="当前文件"></select>
+          <button id="addFile">＋ 文件</button>
+          <button id="removeFile">删除</button>
+        </div>
+        <form id="newFile" novalidate hidden>
+          <input id="newFileName" aria-label="新文件路径" placeholder="src/node.py 或 config/params.yaml" autocomplete="off" required>
+          <button id="confirmFile">添加</button>
+          <button type="button" id="cancelFile">取消</button>
+        </form>
+        <div class="fileBar"><svg><use href="#code"/></svg><b id="filePath"></b><span id="saveStatus"></span></div>
+        <textarea id="script" aria-label="实验脚本" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+        <div class="snippets">
+          插入动作
+          <button data-step="takeoff()" title="起飞至 1 米">起飞</button>
+          <button data-step="move_to(x=0, y=0, z=1.25)" title="x、y 范围 ±1 米，z 为 0.8 至 2.5 米">飞往</button>
+          <button data-step="hold(seconds=1)" title="空中悬停 0.1 至 30 秒">悬停</button>
+          <button data-step="gripper(value=1)" title="-1 完全闭合，1 完全张开">夹爪</button>
+          <button data-step="wait(seconds=1)" title="地面等待 0.1 至 30 秒">等待</button>
+        </div>
+        <p id="actionHelp">仅支持上述动作，每行一步，最多 12 步。预览后在对话中确认执行。</p>
+        <p id="projectHint" hidden></p>
+        <div class="actions">
+          <button id="saveScript" class="secondary">保存脚本</button>
+          <button id="previewScript" class="primary"><svg><use href="#play"/></svg>保存并预览</button>
+          <button id="runProject" class="primary" disabled hidden><svg><use href="#play"/></svg>运行项目</button>
+        </div>
+      </div>
+      <form id="codePanel" novalidate hidden>
+        <strong id="codePath"></strong>
+        <div class="compare">
+          <div>当前文件<pre id="originalCode" tabindex="0"></pre></div>
+          <div>建议版本<pre id="suggestedCode" tabindex="0" aria-live="polite"></pre></div>
+        </div>
+        <textarea id="instruction" rows="2" aria-label="修改要求" placeholder="说明希望如何修改当前文件…" maxlength="1500" required></textarea>
+        <p>生成建议会把当前文件内容和修改要求发送给付费模型。请先移除敏感信息，再审核建议。采纳只更新草稿。</p>
+        <div class="actions">
+          <button id="dismissCode" type="button" class="secondary">返回编辑</button>
+          <button id="suggestCode" class="primary">生成建议</button>
+          <button id="acceptCode" type="button" class="primary" disabled>采纳到草稿</button>
+        </div>
+      </form>
+      <div id="runs" hidden>
+        <div class="runBar">
+          <select id="runSelect" aria-label="选择运行记录"></select>
+          <button id="downloadRun" class="plain" title="下载运行记录" aria-label="下载运行记录"><svg><use href="#download"/></svg></button>
+        </div>
+        <div id="runResult"></div>
+      </div>
+    </section>
+  </div>
+  <div id="labConfirm" class="decision" aria-live="polite" hidden></div>
+  <div id="labError" role="alert" hidden></div>
+</section>
+</body>
+</html>

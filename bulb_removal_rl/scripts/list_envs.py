@@ -13,12 +13,9 @@ All the environments are registered in the `bulb_removal_rl` extension. They use
 the `Isaac-RFlyArm-` prefix.
 """
 
-"""Launch Isaac Sim Simulator first."""
-
 import argparse
 import contextlib
 
-from isaaclab.app import AppLauncher
 
 # add argparse arguments
 parser = argparse.ArgumentParser(description="List Isaac Lab environments.")
@@ -35,13 +32,6 @@ parser.add_argument(
 )
 # parse the arguments
 args_cli = parser.parse_args()
-
-# launch omniverse app
-app_launcher = AppLauncher(headless=True)
-simulation_app = app_launcher.app
-
-
-"""Rest everything follows."""
 
 import gymnasium as gym
 from prettytable import PrettyTable
@@ -66,7 +56,7 @@ def _format_presets(preset_map: dict | None) -> str:
     """
     if preset_map is None:
         return "(unavailable)"
-    from bulb_removal_rl.utils.preset_target import PresetTarget
+    from isaaclab_tasks.utils.hydra import PresetTarget
 
     lines = []
     labels = {
@@ -92,7 +82,7 @@ def main():
     ]
 
     if args_cli.show_presets:
-        from bulb_removal_rl.utils.preset_cli import enumerate_task_presets
+        from isaaclab_tasks.utils.hydra import enumerate_task_presets
 
         table = PrettyTable(["S. No.", "Task Name", "Entry Point", "Config", "Presets"])
         table.title = "Available Environments in Isaac Lab"
@@ -126,11 +116,4 @@ def main():
 
 
 if __name__ == "__main__":
-    try:
-        # run the main function
-        main()
-    except Exception as e:
-        raise e
-    finally:
-        # close the app
-        simulation_app.close()
+    main()

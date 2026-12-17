@@ -11,6 +11,7 @@ from isaaclab_rl.rsl_rl import RslRlMLPModelCfg, RslRlOnPolicyRunnerCfg, RslRlPp
 @configclass
 class PPORunnerCfg(RslRlOnPolicyRunnerCfg):
     # Match the local Isaac-Open-Drawer-Franka default.
+    init_at_random_ep_len = True
     num_steps_per_env = 96
     # Match the local Isaac-Open-Drawer-Franka default.
     max_iterations = 400

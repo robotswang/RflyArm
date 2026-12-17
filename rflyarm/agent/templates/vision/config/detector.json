@@ -1,0 +1,7 @@
+{
+  "topic": "/hand_camera/color/image_raw",
+  "canny_low": 45,
+  "canny_high": 120,
+  "min_area_px": 200,
+  "max_boxes": 12
+}

@@ -1,4 +1,4 @@
-"""Joint-space controller for the five actuated joints of flight."""
+"""Position and velocity control of the five actuated arm joints."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import math
 
 import torch
 
+from simulation.robot.arm_velocity import ArmVelocityControl
 from simulation.robot.spec import (
     ACTIVE_JOINT_NAMES,
     ARM_FOLLOWER_JOINT_NAMES,
@@ -23,7 +24,7 @@ ARM_JOINT_NAMES = ACTIVE_JOINT_NAMES
 ARM_JOINT_LIMITS_RAD = dict(DEFAULT_ACTIVE_JOINT_LIMITS_RAD)
 
 
-class FlightArmController:
+class FlightArmController(ArmVelocityControl):
     """Safely drive the five actuated arm joints in model joint coordinates.
 
     The ROS API intentionally exposes the articulation's joint names and
@@ -52,6 +53,16 @@ class FlightArmController:
             device=self.device,
             dtype=torch.float32,
         )
+        self.velocity_joint_limits = self.joint_limits.clone()
+        # Velocity integration must also respect the actual PhysX limits;
+        # a software command range can be wider than an authored joint drive.
+        physical_limits = getattr(robot.data, "joint_pos_limits", None)
+        if physical_limits is not None:
+            physical_limits = self._to_torch(physical_limits)[0, self.joint_ids.long()]
+            self.velocity_joint_limits[:, 0] = torch.maximum(self.velocity_joint_limits[:, 0],physical_limits[:, 0])
+            self.velocity_joint_limits[:, 1] = torch.minimum(self.velocity_joint_limits[:, 1],physical_limits[:, 1])
+            if not bool(torch.all(self.velocity_joint_limits[:, 0] < self.velocity_joint_limits[:, 1])):
+                raise RuntimeError("Arm software and physical joint limits do not overlap")
         # Passive joints are resolved by the USD tendon and mimic constraints.
         # They are looked up only so the launcher can keep its per-step joint
         # hold away from them.
@@ -82,6 +93,16 @@ class FlightArmController:
         measured = self.positions()
         self.target = measured.clone()
         self.commanded = measured.clone()
+        self.control_mode = "position"
+        self.max_joint_velocity_rad_s = 0.2
+        self.max_joint_acceleration_rad_s2 = 0.2
+        self.velocity_command_timeout_s = 0.5
+        self.velocity_limit_margin_rad = 0.002
+        self.velocity_target = torch.zeros_like(measured)
+        self.velocity_reference = torch.zeros_like(measured)
+        self._velocity_received_at = None
+        self._zero_velocity_active = False
+        self._clear_velocity_feedforward = False
 
     def _to_torch(self, array) -> torch.Tensor:
         value = getattr(array, "torch", array)
@@ -183,6 +204,7 @@ class FlightArmController:
                 f"Target for {name} must lie in [{low:.5f}, {high:.5f}] rad, "
                 f"got {float(value[0, index].item()):.5f}"
             )
+        self.enter_position_mode()
         self.target[:] = torch.maximum(torch.minimum(value, upper), lower)
 
     def set_named_targets(self, names, positions) -> None:
@@ -190,6 +212,8 @@ class FlightArmController:
 
         if len(names) != len(positions):
             raise ValueError("Joint command name and position arrays must have equal length")
+        if not names:
+            return
         next_target = self.target.clone()
         seen_names = set()
         for name, position in zip(names, positions):
@@ -213,12 +237,22 @@ class FlightArmController:
                 )
             next_target[:, self.joint_names.index(name)] = value
             seen_names.add(name)
+        self.enter_position_mode()
         self.target[:] = next_target
 
     def update(self, dt: float) -> None:
-        """Slew-limit and write the five position targets for the next step."""
+        """Advance the active position/velocity mode for the next step."""
 
-        max_delta = self.max_speed_rad_s * float(dt)
+        dt = float(dt)
+        if not math.isfinite(dt) or dt <= 0:
+            raise ValueError("Arm update dt must be finite and positive")
+        if self.control_mode != "position":
+            self._update_velocity(dt)
+            return
+        if self._clear_velocity_feedforward:
+            self.robot.set_joint_velocity_target_index(target=torch.zeros_like(self.velocity_reference),joint_ids=self.joint_ids)
+            self._clear_velocity_feedforward = False
+        max_delta = self.max_speed_rad_s * dt
         delta = torch.clamp(self.target - self.commanded, -max_delta, max_delta)
         self.commanded += delta
         self.robot.set_joint_position_target_index(

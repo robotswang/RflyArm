@@ -1,4 +1,4 @@
-"""The v2 hover ACT state/action and image contract."""
+"""The hover ACT tensor contract and collection-generation identities."""
 
 from __future__ import annotations
 
@@ -7,15 +7,26 @@ from collections.abc import Sequence
 
 import numpy as np
 
-ARM_JOINT_NAMES: tuple[str, ...] = (
-    "arm_joint1",
-    "arm_joint2",
-    "arm_joint3",
-    "arm_joint5",
-    "arm_joint6",
+from learning.il_common.contract import (
+    ACTION_KEY,
+    ACTION_NAMES,
+    ARM_JOINT_LIMITS_RAD,
+    ARM_JOINT_NAMES,
+    CONTROL_HZ,
+    DATASET_FPS,
+    GRIPPER_MAX_ANGLE_RAD,
+    GRIPPER_MIN_ANGLE_RAD,
+    GRIPPER_NAME as GRIPPER_NAME,
+    HAND_IMAGE_KEY,
+    HEAD_IMAGE_KEY,
+    IMAGE_CHANNELS,
+    IMAGE_HEIGHT,
+    IMAGE_KEYS,
+    IMAGE_WIDTH,
+    SIM_PHYSICS_HZ,
+    STATE_KEY,
 )
-GRIPPER_NAME = "gripper"
-ACTION_NAMES: tuple[str, ...] = (*ARM_JOINT_NAMES, GRIPPER_NAME)
+
 STATE_NAMES: tuple[str, ...] = (
     "position_error_x_m",
     "position_error_y_m",
@@ -33,17 +44,19 @@ STATE_NAMES: tuple[str, ...] = (
     "gripper_joint_r1_angle_rad",
 )
 
-ACTION_KEY = "action"
-STATE_KEY = "observation.state"
-HEAD_IMAGE_KEY = "observation.images.head"
-HAND_IMAGE_KEY = "observation.images.hand"
-IMAGE_KEYS: tuple[str, ...] = (HEAD_IMAGE_KEY, HAND_IMAGE_KEY)
 TASK_DESCRIPTION = "rotate ceiling bulb once from free hover"
 DATASET_CONTRACT = "hover_act_v2"
 ROBOT_TYPE = "rflyarm_hover_v2"
-# The current dataset name is part of the deployment contract.  Historical
-# roots are kept read-only and must never be appended by the v2 collector.
-DEFAULT_DATASET_NAME = "rflyarm_bulb_remove_hover_v2"
+# v3 changes how demonstrations are collected, not the 18D/6D tensor meaning.
+# Keep the tensor/robot identity stable so existing consumers can decode it,
+# while recording the stricter collection generation in a sidecar manifest.
+COLLECTION_PROFILE = "hover_collection_v3"
+COLLECTION_MANIFEST_SCHEMA = "rflyarm_hover_collection_manifest_v1"
+COLLECTION_MANIFEST_FILENAME = "collection_manifest.json"
+DEFAULT_DATASET_NAME = "rflyarm_bulb_remove_hover_v3"
+# These roots may still be used for training/deployment compatibility, but a
+# collector must never resume or append them.  That preserves v2 as read-only.
+READ_ONLY_DATASET_NAMES = frozenset({"rflyarm_bulb_remove_hover_v2"})
 LEGACY_DATASET_NAMES = frozenset(
     {
         "rflyarm_bulb_remove_hover",
@@ -52,20 +65,6 @@ LEGACY_DATASET_NAMES = frozenset(
 )
 VERSIONED_DATASET_PREFIX = "rflyarm_bulb_remove_hover_v"
 
-DATASET_FPS = 50
-CONTROL_HZ = 50
-SIM_PHYSICS_HZ = 250
-IMAGE_HEIGHT = 480
-IMAGE_WIDTH = 640
-IMAGE_CHANNELS = 3
-
-ARM_JOINT_LIMITS_RAD: tuple[tuple[float, float], ...] = (
-    (-math.pi, math.pi),
-    (math.radians(-45.0), math.radians(30.0)),
-    (math.radians(-45.0), math.radians(60.0)),
-    (math.radians(-90.0), math.radians(90.0)),
-    (math.radians(-90.0), math.radians(90.0)),
-)
 # PhysX position feedback can overshoot an active joint limit by a small amount
 # while the drive brakes at the boundary.  Keep this tolerance narrow and clamp
 # the measured value back to the physical range before exposing it to ACT.
@@ -75,8 +74,6 @@ ARM_JOINT_FEEDBACK_TOLERANCE_RAD = 5.0e-4
 # that representation error; labels are still rejected outside joint limits.
 ARM_JOINT_ACTION_TOLERANCE_RAD = 1.0e-6
 POLICY_JOINT_LIMIT_MARGIN_RAD = 1.0e-5
-GRIPPER_MIN_ANGLE_RAD = -math.pi / 6.0
-GRIPPER_MAX_ANGLE_RAD = math.pi / 6.0
 SUCCESS_ROTATION_RAD = math.radians(30.0)
 
 
@@ -90,15 +87,18 @@ def _vector(values: Sequence[float] | np.ndarray, *, name: str, size: int) -> np
 
 
 def is_incompatible_dataset_name(value: str) -> bool:
-    """Return whether a standard dataset name belongs outside the v2 contract."""
+    """Return whether a dataset root must not be written by this collector."""
 
     name = str(value)
-    if name in LEGACY_DATASET_NAMES:
+    if name in LEGACY_DATASET_NAMES or name in READ_ONLY_DATASET_NAMES:
         return True
     if not name.startswith(VERSIONED_DATASET_PREFIX):
         return False
     version = name.removeprefix(VERSIONED_DATASET_PREFIX)
-    return version.isdigit() and name != DEFAULT_DATASET_NAME
+    # Only the v3 generation (including explicitly named pilot variants) is
+    # writable by the current collector.  This also blocks misleading names
+    # such as ``..._v2_pilot`` from accidentally appending to a v2 lineage.
+    return not (version == "3" or version.startswith("3_"))
 
 
 def validate_state(values: Sequence[float] | np.ndarray) -> np.ndarray:
@@ -108,7 +108,10 @@ def validate_state(values: Sequence[float] | np.ndarray) -> np.ndarray:
     for value, (lower, upper), name in zip(
         state[12:17], ARM_JOINT_LIMITS_RAD, ARM_JOINT_NAMES, strict=True
     ):
-        if value < lower - ARM_JOINT_FEEDBACK_TOLERANCE_RAD or value > upper + ARM_JOINT_FEEDBACK_TOLERANCE_RAD:
+        if (
+            value < lower - ARM_JOINT_FEEDBACK_TOLERANCE_RAD
+            or value > upper + ARM_JOINT_FEEDBACK_TOLERANCE_RAD
+        ):
             raise ValueError(
                 f"state value for {name} is outside [{lower:.6f}, {upper:.6f}]: {value:.6f}"
             )
@@ -219,6 +222,9 @@ __all__ = [
     "ARM_JOINT_LIMITS_RAD",
     "ARM_JOINT_NAMES",
     "CONTROL_HZ",
+    "COLLECTION_MANIFEST_FILENAME",
+    "COLLECTION_MANIFEST_SCHEMA",
+    "COLLECTION_PROFILE",
     "DEFAULT_DATASET_NAME",
     "DATASET_CONTRACT",
     "DATASET_FPS",
@@ -231,6 +237,7 @@ __all__ = [
     "IMAGE_KEYS",
     "IMAGE_WIDTH",
     "LEGACY_DATASET_NAMES",
+    "READ_ONLY_DATASET_NAMES",
     "SIM_PHYSICS_HZ",
     "STATE_KEY",
     "STATE_NAMES",

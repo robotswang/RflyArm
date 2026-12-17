@@ -4,10 +4,9 @@
 from __future__ import annotations
 
 import argparse
-import json
+import os
 import sys
 import time
-from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -36,46 +35,39 @@ from bulb_removal_hover_il.schema import (
     validate_state_action_pair,
 )
 
-COMPLETION_MARKER_SCHEMA = "rflyarm_il_hover_remove_once_completion_v1"
+from bulb_removal_hover_il.dataset.capture import (
+    CAPTURE_HANDSHAKE_SCHEMA,
+    EXPECTED_SAMPLE_PERIOD_NS,
+    CompletionResult,
+    EpisodeMetrics,
+    StrictSampleClock,
+    _read_capture_handshake,
+    _read_completion_marker,
+    _write_json_atomic,
+)
+
 COMPLETION_DRAIN_S = 0.75
+# One ``rclpy.spin_once`` dispatches at most one callback.  A complete frame
+# has five timestamped streams, so calling it once per loop cannot keep up with
+# a 50 Hz producer.  Drain a bounded batch on a persistent executor instead.
+ROS_FIRST_CALLBACK_TIMEOUT_S = 0.005
+ROS_CALLBACK_DRAIN_BUDGET = 64
 
 
-@dataclass(frozen=True, slots=True)
-class CompletionResult:
-    status: str
-    final_rotation_rad: float | None
-    simulation_time_ns: int | None
-    error: str | None
+def _spin_and_drain(executor, *, timeout_s: float = ROS_FIRST_CALLBACK_TIMEOUT_S) -> int:
+    """Dispatch one possibly-blocking callback and then pending callbacks.
 
+    The bounded non-blocking tail prevents starvation if publishers are
+    continuously active, while 64 callbacks cover more than twelve 50 Hz
+    frames (five streams per frame) per recorder loop.
+    """
 
-def _read_completion_marker(path: Path) -> CompletionResult | None:
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return None
-    except (OSError, ValueError, json.JSONDecodeError) as error:
-        raise RuntimeError(f"invalid completion marker: {path}") from error
-    if not isinstance(payload, dict):
-        raise RuntimeError("completion marker must contain a JSON object")
-    if payload.get("schema") != COMPLETION_MARKER_SCHEMA:
-        raise RuntimeError(f"unexpected completion marker schema: {payload.get('schema')!r}")
-    status = str(payload.get("status", ""))
-    if status == "running":
-        return None
-    if status not in {"success", "failure"}:
-        raise RuntimeError(f"unexpected completion status: {status!r}")
-    rotation = payload.get("final_rotation_rad")
-    rotation_rad = None if rotation is None else float(rotation)
-    if rotation_rad is not None and not np.isfinite(rotation_rad):
-        raise RuntimeError("completion rotation is not finite")
-    timestamp = payload.get("simulation_time_ns")
-    timestamp_ns = None if timestamp is None else int(timestamp)
-    return CompletionResult(
-        status=status,
-        final_rotation_rad=rotation_rad,
-        simulation_time_ns=timestamp_ns,
-        error=None if payload.get("error") is None else str(payload.get("error")),
-    )
+    executor.spin_once(timeout_sec=float(timeout_s))
+    dispatched = 1
+    for _ in range(ROS_CALLBACK_DRAIN_BUDGET - 1):
+        executor.spin_once(timeout_sec=0.0)
+        dispatched += 1
+    return dispatched
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -83,6 +75,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--episodes", type=int, default=1)
     parser.add_argument("--socket", type=Path, required=True)
     parser.add_argument("--completion-marker", type=Path, required=True)
+    parser.add_argument("--capture-handshake", type=Path, required=True)
+    parser.add_argument("--episode-result", type=Path, required=True)
     parser.add_argument("--timeout-s", type=float, default=600.0)
     parser.add_argument("--min-rotation-rad", type=float, default=SUCCESS_ROTATION_RAD)
     parser.add_argument(
@@ -104,9 +98,11 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("timeout-s must be positive")
 
     import rclpy
+    from rclpy.executors import SingleThreadedExecutor
     from rclpy.node import Node
     from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
     from sensor_msgs.msg import Image, JointState
+    from std_msgs.msg import Float64
     from geometry_msgs.msg import PoseStamped
     from simulation.ros.contract import DEFAULT_PUBLISH_CONFIG, TOPICS
 
@@ -131,17 +127,30 @@ def main(argv: list[str] | None = None) -> int:
             camera_qos = QoSProfile(
                 history=HistoryPolicy.KEEP_LAST,
                 depth=DEFAULT_PUBLISH_CONFIG.camera_queue_depth,
-                reliability=ReliabilityPolicy.BEST_EFFORT,
+                reliability=ReliabilityPolicy.RELIABLE,
                 durability=DurabilityPolicy.VOLATILE,
             )
-            self.create_subscription(PoseStamped, TOPICS.drone_pose, self._pose, state_qos)
+            self.create_subscription(
+                PoseStamped, TOPICS.drone_pose, self._pose, state_qos
+            )
             from geometry_msgs.msg import TwistStamped
-            self.create_subscription(TwistStamped, DRONE_VELOCITY_TOPIC, self._velocity, state_qos)
-            self.create_subscription(JointState, TOPICS.joint_states, self._joints, state_qos)
-            # /joint_command has no timestamp and is therefore tracked as an
-            # event stream.  Each joint-state frame captures the command known
-            # when that measured state arrived; later commands never relabel it.
-            self.create_subscription(JointState, TOPICS.joint_command, self._joint_command, command_qos)
+            self.create_subscription(
+                TwistStamped, DRONE_VELOCITY_TOPIC, self._velocity, state_qos
+            )
+            self.create_subscription(
+                JointState, TOPICS.joint_states, self._joints, state_qos
+            )
+            # ACT sends joint and gripper targets together. Demonstrations can
+            # move the gripper independently while the arm follows a trajectory.
+            self.create_subscription(
+                Float64, TOPICS.gripper_command, self._gripper_command, command_qos
+            )
+            self.create_subscription(
+                JointState,
+                TOPICS.joint_command,
+                self._joint_command,
+                command_qos,
+            )
             self.create_subscription(Image, HEAD_CAMERA_TOPIC, self._head, camera_qos)
             self.create_subscription(Image, HAND_CAMERA_TOPIC, self._hand, camera_qos)
 
@@ -168,6 +177,14 @@ def main(argv: list[str] | None = None) -> int:
         def _velocity(self, message) -> None:
             self._safe(self.joiner.add, "drone_velocity", message)
 
+        def _set_gripper(self, value: float) -> None:
+            if not np.isfinite(value) or not 1.0e-5 <= abs(value) <= 1.0:
+                raise ValueError("gripper command must be normalized and non-zero")
+            self.last_gripper_command = 1.0 if value > 0.0 else -1.0
+
+        def _gripper_command(self, message: Float64) -> None:
+            self._safe(self._set_gripper, message.data)
+
         def _joint_command(self, message: JointState) -> None:
             try:
                 if len(message.name) != len(message.position):
@@ -177,66 +194,194 @@ def main(argv: list[str] | None = None) -> int:
                 for name, value in zip(message.name, message.position):
                     if str(name) != "gripper":
                         continue
-                    numeric = float(value)
-                    if not np.isfinite(numeric) or abs(numeric) < 1.0e-5:
-                        raise ValueError("gripper command must be finite and non-zero")
-                    self.last_gripper_command = 1.0 if numeric > 0.0 else -1.0
+                    self._set_gripper(float(value))
             except BaseException as error:
                 self.error = error
 
         def _head(self, message: Image) -> None:
-            self._safe(self.joiner.add, "observation.images.head", message, image_message_to_array(message))
+            # Keep the ROS callback O(1): decoding/copying a 640x480 image can
+            # take long enough to starve the other synchronized streams.
+            # Store the message object and decode only for a frame that has
+            # already joined on all five timestamps.
+            self._safe(
+                self.joiner.add,
+                "observation.images.head",
+                message,
+            )
 
         def _hand(self, message: Image) -> None:
-            self._safe(self.joiner.add, "observation.images.hand", message, image_message_to_array(message))
+            self._safe(
+                self.joiner.add,
+                "observation.images.hand",
+                message,
+            )
 
     writer = DatasetWriterClient(args.socket)
-    writer.ping()
+    expected_episode_index = int(writer.ping()["episodes"])
     rclpy.init(args=None)
     node = RecorderNode()
+    # Keep one executor attached to the node for the lifetime of the capture.
+    # ``rclpy.spin_once(node)`` otherwise adds/removes the node on every call,
+    # and each call can dispatch only one callback.  A persistent executor
+    # avoids that churn while ``_spin_and_drain`` bounds callback work per loop.
+    executor = SingleThreadedExecutor()
+    executor.add_node(node)
     writer_finalized = False
     episode_open = False
     frames = 0
-    last_sample_ns: int | None = None
+    sample_clock = StrictSampleClock()
+    episode_metrics = EpisodeMetrics()
+    capture_start_ns: int | None = None
+    latest_source_timestamp_ns: int | None = None
+    handshake_armed = False
     completion: CompletionResult | None = None
     completion_seen_at: float | None = None
     started_at = time.monotonic()
     try:
         while rclpy.ok():
-            rclpy.spin_once(node, timeout_sec=0.02)
+            # Dispatch one callback with a short wait, then drain a bounded
+            # batch.  A complete frame has five timestamped streams; one
+            # callback per loop cannot keep up with a 50 Hz producer and can
+            # manufacture apparent 40 ms source gaps by overflowing DDS
+            # history.
+            _spin_and_drain(executor)
             if node.error is not None:
                 raise RuntimeError("hover recorder callback failed") from node.error
-            ready = node.joiner.peek_ready()
+
+            handshake = _read_capture_handshake(args.capture_handshake)
+            if handshake is not None:
+                if handshake.state == "ready" and not handshake_armed:
+                    _write_json_atomic(
+                        args.capture_handshake,
+                        {
+                            "schema": CAPTURE_HANDSHAKE_SCHEMA,
+                            "state": "armed",
+                            "recorder_pid": os.getpid(),
+                            "written_at_unix_s": time.time(),
+                        },
+                    )
+                    handshake_armed = True
+                    print(
+                        "[IL] hover recorder armed after explicit ready marker",
+                        flush=True,
+                    )
+                elif handshake.state == "started":
+                    if not handshake_armed:
+                        raise RuntimeError(
+                            "capture started before the recorder was armed"
+                        )
+                    if handshake.started_simulation_time_ns is None:
+                        raise RuntimeError(
+                            "started capture handshake has no simulation timestamp"
+                        )
+                    if capture_start_ns is None:
+                        capture_start_ns = handshake.started_simulation_time_ns
+                        if (
+                            latest_source_timestamp_ns is not None
+                            and latest_source_timestamp_ns
+                            > capture_start_ns + EXPECTED_SAMPLE_PERIOD_NS
+                        ):
+                            raise RuntimeError(
+                                "recorder observed no source sample near capture boundary: "
+                                f"boundary={capture_start_ns}, "
+                                f"latest_observed={latest_source_timestamp_ns}"
+                            )
+                    elif capture_start_ns != handshake.started_simulation_time_ns:
+                        raise RuntimeError(
+                            "capture start timestamp changed during an episode"
+                        )
+
+            # Once armed, retain complete samples in the joiner until the
+            # simulator publishes the exact start boundary.  This prevents a
+            # fast recorder from discarding the boundary frame during the
+            # ready/armed/started file exchange.
+            ready = (
+                None
+                if handshake_armed and capture_start_ns is None
+                else node.joiner.peek_ready()
+            )
+            while (
+                ready is not None
+                and capture_start_ns is not None
+                and ready[0] < capture_start_ns
+            ):
+                timestamp_ns, _sample = ready
+                node.joiner.mark_emitted(timestamp_ns)
+                latest_source_timestamp_ns = timestamp_ns
+                ready = node.joiner.peek_ready()
             if ready is not None:
                 timestamp_ns, sample = ready
+                if capture_start_ns is not None and timestamp_ns >= capture_start_ns:
+                    expected_period_ns = sample_clock.period_ns
+                    if sample_clock.last_timestamp_ns is None:
+                        phase_ns = timestamp_ns - capture_start_ns
+                        if phase_ns not in (0, expected_period_ns):
+                            raise RuntimeError(
+                                "first source sample is not on the capture grid: "
+                                f"boundary={capture_start_ns}, first={timestamp_ns}"
+                            )
+                    previous_timestamp_ns = sample_clock.last_timestamp_ns
+                    expected_timestamp_ns = (
+                        previous_timestamp_ns + expected_period_ns
+                        if previous_timestamp_ns is not None
+                        else None
+                    )
+                    try:
+                        sample_clock.accept(timestamp_ns)
+                    except RuntimeError as error:
+                        missing_streams = (
+                            node.joiner.missing_streams(expected_timestamp_ns)
+                            if expected_timestamp_ns is not None
+                            else ()
+                        )
+                        pending_bounds = node.joiner.pending_timestamp_bounds()
+                        raise RuntimeError(
+                            f"{error}; expected_timestamp_ns={expected_timestamp_ns}; "
+                            f"missing_streams_at_expected={list(missing_streams)}; "
+                            f"pending_timestamp_bounds={pending_bounds}"
+                        ) from error
+                # Consume a complete frame only after its strict source stamp
+                # has passed validation.  Keeping the frame pending on error
+                # makes the missing-stream/bounds diagnostics reflect the
+                # actual queue state at the failed timestamp.
                 node.joiner.mark_emitted(timestamp_ns)
-                if last_sample_ns is not None and timestamp_ns <= last_sample_ns:
-                    raise RuntimeError("frame timestamps are not strictly increasing")
-                last_sample_ns = timestamp_ns
-                joint_sample = sample["joint_state"]
-                joint_state = joint_sample["message"]
-                state = build_state(
-                    sample["pose"],
-                    joint_state,
-                    hover_position=tuple(float(value) for value in args.hover_position),
-                    velocity_message=sample["drone_velocity"],
-                )
-                action = build_action(
-                    state,
-                    gripper_command=joint_sample["gripper_command"],
-                )
-                state, action = validate_state_action_pair(state, action)
-                images = {
-                    "observation.images.head": sample["observation.images.head"],
-                    "observation.images.hand": sample["observation.images.hand"],
-                }
-                if not episode_open:
-                    writer.begin_episode()
-                    episode_open = True
-                    frames = 0
-                    print("[IL] hover episode capture started", flush=True)
-                writer.add_frame(state=state, action=action, images=images, task=TASK_DESCRIPTION)
-                frames += 1
+                latest_source_timestamp_ns = timestamp_ns
+                if capture_start_ns is not None and timestamp_ns >= capture_start_ns:
+                    joint_sample = sample["joint_state"]
+                    joint_state = joint_sample["message"]
+                    state = build_state(
+                        sample["pose"],
+                        joint_state,
+                        hover_position=tuple(float(value) for value in args.hover_position),
+                        velocity_message=sample["drone_velocity"],
+                    )
+                    action = build_action(
+                        state,
+                        gripper_command=joint_sample["gripper_command"],
+                    )
+                    state, action = validate_state_action_pair(state, action)
+                    images = {
+                        "observation.images.head": image_message_to_array(
+                            sample["observation.images.head"]
+                        ),
+                        "observation.images.hand": image_message_to_array(
+                            sample["observation.images.hand"]
+                        ),
+                    }
+                    if not episode_open:
+                        writer.begin_episode()
+                        episode_open = True
+                        frames = 0
+                        print(
+                            "[IL] hover episode capture started at "
+                            f"{timestamp_ns} ns (boundary={capture_start_ns} ns)",
+                            flush=True,
+                        )
+                    writer.add_frame(
+                        state=state, action=action, images=images, task=TASK_DESCRIPTION
+                    )
+                    episode_metrics.add(timestamp_ns, state)
+                    frames += 1
 
             if completion is None:
                 completion = _read_completion_marker(args.completion_marker)
@@ -251,12 +396,13 @@ def main(argv: list[str] | None = None) -> int:
                 rotation = float(completion.final_rotation_rad or 0.0)
                 if rotation < args.min_rotation_rad:
                     raise RuntimeError(
-                        f"rotation {rotation:.6f} rad is below threshold {args.min_rotation_rad:.6f} rad"
+                        f"rotation {rotation:.6f} rad is below threshold "
+                        f"{args.min_rotation_rad:.6f} rad"
                     )
                 marker_time_reached = (
                     completion.simulation_time_ns is not None
-                    and last_sample_ns is not None
-                    and last_sample_ns >= completion.simulation_time_ns
+                    and sample_clock.last_timestamp_ns is not None
+                    and sample_clock.last_timestamp_ns >= completion.simulation_time_ns
                 )
                 drained = marker_time_reached or (
                     completion_seen_at is not None
@@ -265,9 +411,28 @@ def main(argv: list[str] | None = None) -> int:
                 if drained:
                     if not episode_open or frames <= 0:
                         raise RuntimeError("successful hover run produced no complete frames")
-                    writer.commit_episode()
+                    result_payload: dict[str, object] = {
+                        "schema": "rflyarm_hover_episode_result_v1",
+                        "episode_index": expected_episode_index,
+                        "rotation_rad": rotation,
+                        "capture_boundary_simulation_time_ns": capture_start_ns,
+                        "metrics": episode_metrics.to_payload(),
+                        "simulator_metrics": completion.metrics,
+                        "written_at_unix_s": time.time(),
+                    }
+                    # Persist the recovery sidecar first.  If save_episode()
+                    # succeeds but the launcher is interrupted immediately
+                    # afterwards, the manifest can reconstruct this entry.
+                    _write_json_atomic(args.episode_result, result_payload)
+                    episode_index = writer.commit_episode()
+                    if episode_index != expected_episode_index:
+                        raise RuntimeError(
+                            f"writer committed episode {episode_index}, expected "
+                            f"{expected_episode_index}"
+                        )
                     print(
-                        f"[IL] hover episode committed: frames={frames}, rotation={rotation:.6f} rad",
+                        f"[IL] hover episode committed: frames={frames}, "
+                        f"rotation={rotation:.6f} rad",
                         flush=True,
                     )
                     episode_open = False
@@ -288,7 +453,15 @@ def main(argv: list[str] | None = None) -> int:
             except Exception:
                 pass
         writer.close()
+        try:
+            executor.remove_node(node)
+        except Exception:
+            pass
         node.destroy_node()
+        try:
+            executor.shutdown(timeout_sec=1.0)
+        except Exception:
+            pass
         if rclpy.ok():
             rclpy.shutdown()
 

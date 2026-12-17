@@ -11,7 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 
-from simulation.robot.spec import PUBLIC_GRIPPER_NAME
+from rflyarm.core.robot_spec import PUBLIC_GRIPPER_NAME
+from rflyarm.core.timing import CAMERA_HZ, STATE_HZ
 
 
 def validate_positive_rate(value: float, name: str = "rate") -> float:
@@ -30,17 +31,20 @@ class RosTopicNames:
     """Public Rflyarm ROS 2 topic names."""
 
     joint_command: str = "/joint_command"
+    gripper_command: str = "/gripper/cmd_position"
     joint_states: str = "/joint_states"
+    arm_command_joint_velocity: str = "/arm/cmd_joint_vel"
+    arm_joint_velocity: str = "/arm/joint_velocity"
     arm_command_ee_position: str = "/arm/cmd_ee_pos"
     arm_ee_position: str = "/arm/ee_pos"
     # Additional measured TCP feedback expressed in the world frame.  Cartesian
     # commands remain flight-base-relative on ``arm_command_ee_position``.
     arm_ee_world_position: str = "/arm/ee_pos_world"
     drone_command_pose: str = "/drone/cmd_pose"
+    drone_command_velocity: str = "/drone/cmd_vel"
     drone_pose: str = "/drone/pose"
-    # Timestamped platform velocity feedback.  ``linear`` is expressed in
-    # the world frame and ``angular`` in the flight-base frame, matching the
-    # simulator flight-controller state contract.
+    # Both vectors use map/world coordinates. The controller's internal state
+    # retains body angular velocity; the bridge converts it at the ROS boundary.
     drone_velocity: str = "/drone/velocity"
     clock: str = "/clock"
     color_image: str = "/depth_camera/color/image_raw"
@@ -68,26 +72,19 @@ class RosFrameNames:
 class RosPublishConfig:
     """Default publication rates and queue depths for the ROS bridge."""
 
-    state_hz: float = 50.0
-    camera_hz: float = 50.0
-    # State topics carry a periodic snapshot of the newest truth, so a backlog
-    # is never useful for a controller: one that falls behind wants the current
-    # joint angles, not the ones from 200 ms ago.  Depth 1 makes the publisher
-    # overwrite instead of queue, which bounds latency under a slow subscriber.
+    state_hz: float = float(STATE_HZ)
+    camera_hz: float = float(CAMERA_HZ)
+    # Standard and hover runs share depth one. Capture checks timestamps
+    # independently after taking each sample from DDS.
     state_queue_depth: int = 1
-    # Two state topics are exempt.  ``/joint_states`` and ``/drone/pose`` feed
-    # consumers that pair topics by *exact* timestamp: the IL recorder's frame
-    # joiner and the ACT deployment safety gate.  A RELIABLE KEEP_LAST(1)
-    # publisher overwrites an unacknowledged sample as soon as the next one is
-    # produced, so a subscriber that is briefly busy loses that stamp for good
-    # and the pairing fails.  Those two keep a queue on both ends.
-    synchronized_state_queue_depth: int = 10
+    synchronized_state_queue_depth: int = 1
     clock_queue_depth: int = 1
-    # Commands are edge-triggered events, not state.  They must queue: the
-    # bridge drains its callbacks once per simulation step, so two commands
-    # arriving inside one step would otherwise be silently dropped.
-    command_queue_depth: int = 10
-    camera_queue_depth: int = 2
+    # Each motion endpoint retains its most recent unread target.
+    command_queue_depth: int = 1
+    velocity_command_queue_depth: int = 1
+    camera_queue_depth: int = 1
+    # Task transitions such as takeoff and locking can arrive in a burst.
+    task_command_queue_depth: int = 10
 
     def __post_init__(self) -> None:
         validate_positive_rate(self.state_hz, "state_hz")
@@ -97,6 +94,8 @@ class RosPublishConfig:
             ("synchronized_state_queue_depth", self.synchronized_state_queue_depth),
             ("clock_queue_depth", self.clock_queue_depth),
             ("command_queue_depth", self.command_queue_depth),
+            ("task_command_queue_depth", self.task_command_queue_depth),
+            ("velocity_command_queue_depth", self.velocity_command_queue_depth),
             ("camera_queue_depth", self.camera_queue_depth),
         ):
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:

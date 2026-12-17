@@ -1,4 +1,4 @@
-"""Direct LeRobot writer for the hover ACT v2 contract."""
+"""Direct LeRobot writer for the hover ACT 18D/6D tensor contract."""
 
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ from bulb_removal_hover_il.ipc import (
 )
 from bulb_removal_hover_il.schema import (
     ACTION_KEY,
+    COLLECTION_PROFILE,
     DEFAULT_DATASET_NAME,
     DATASET_CONTRACT,
     DATASET_FPS,
@@ -47,6 +48,8 @@ from bulb_removal_hover_il.schema import (
 # names are checked as well as shapes so those variants cannot be resumed.
 STATE_DIM = 18
 ACTION_DIM = 6
+
+
 @dataclass(slots=True)
 class DatasetWriterService:
     root: Path
@@ -79,7 +82,7 @@ class DatasetWriterService:
         if not info_path.is_file():
             raise RuntimeError(
                 f"cannot resume dataset without metadata: {info_path}; "
-                "choose a new v2 dataset root"
+                "choose a new v3 dataset root"
             )
         try:
             payload = json.loads(info_path.read_text(encoding="utf-8"))
@@ -95,7 +98,7 @@ class DatasetWriterService:
             if not isinstance(feature, Mapping):
                 raise ValueError(
                     f"existing dataset is missing feature {key!r}; "
-                    "it is not a compatible hover v2 dataset"
+                    "it is not a compatible hover 18D/6D dataset"
                 )
             try:
                 shape = tuple(int(value) for value in feature.get("shape", ()))
@@ -108,7 +111,7 @@ class DatasetWriterService:
                 raise ValueError(
                     "cannot resume legacy/incompatible hover dataset: "
                     f"feature {key!r} has shape {shape}, expected {expected_shape}. "
-                    "Use a new v2 dataset root."
+                    "Use a new v3 dataset root."
                 )
             expected_names = expected[key].get("names")
             actual_names = feature.get("names")
@@ -116,7 +119,7 @@ class DatasetWriterService:
                 raise ValueError(
                     "cannot resume legacy/incompatible hover dataset: "
                     f"feature {key!r} has names {actual_names!r}, "
-                    f"expected {expected_names!r}. Use a new v2 dataset root."
+                    f"expected {expected_names!r}. Use a new v3 dataset root."
                 )
 
         robot_type = payload.get("robot_type")
@@ -131,7 +134,7 @@ class DatasetWriterService:
         if is_incompatible_dataset_name(self.root.name):
             raise ValueError(
                 f"refusing to use legacy/deprecated hover dataset root {self.root}; "
-                "the v2 contract requires a new dataset name"
+                "the current collector requires a writable v3 dataset name"
             )
         # Delay the optional LeRobot import until after the inexpensive local
         # contract checks above.  This makes accidental legacy-data use fail
@@ -157,7 +160,10 @@ class DatasetWriterService:
                 rgb_encoder=RGBEncoderConfig(vcodec="h264", crf=23, g=2),
             )
             if int(dataset.meta.info.fps) != self.fps:
-                raise ValueError(f"existing dataset fps is {dataset.meta.info.fps}, expected {self.fps}")
+                raise ValueError(
+                    f"existing dataset fps is {dataset.meta.info.fps}, "
+                    f"expected {self.fps}"
+                )
             for key in (STATE_KEY, ACTION_KEY, *IMAGE_KEYS):
                 feature = dataset.meta.features.get(key, {})
                 if tuple(feature.get("shape", ())) != tuple(expected[key]["shape"]):
@@ -291,6 +297,7 @@ class DatasetWriterService:
             return {
                 "ok": True,
                 "dataset_contract": DATASET_CONTRACT,
+                "collection_profile": COLLECTION_PROFILE,
                 "robot_type": ROBOT_TYPE,
                 "episodes": int(self.dataset.meta.total_episodes),
             }
@@ -348,10 +355,24 @@ class DatasetWriterClient:
                 "hover writer robot_type mismatch: "
                 f"expected {ROBOT_TYPE!r}, got {response.get('robot_type')!r}"
             )
+        if response.get("collection_profile") != COLLECTION_PROFILE:
+            raise RuntimeError(
+                "hover writer collection profile mismatch: "
+                f"expected {COLLECTION_PROFILE!r}, "
+                f"got {response.get('collection_profile')!r}"
+            )
         return response
 
     def add_frame(self, state, action, images, *, task: str) -> None:
-        self._request({"type": "frame", "state": state, "action": action, "images": dict(images), "task": task})
+        self._request(
+            {
+                "type": "frame",
+                "state": state,
+                "action": action,
+                "images": dict(images),
+                "task": task,
+            }
+        )
 
     def commit_episode(self) -> int:
         return int(self._request({"type": "commit_episode"})["episode_index"])

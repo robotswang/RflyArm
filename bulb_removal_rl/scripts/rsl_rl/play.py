@@ -7,46 +7,35 @@
 
 import argparse
 import contextlib
-import importlib.metadata as metadata
 import math
 import os
-import sys
 import time
 
 import gymnasium as gym
 import torch
-from packaging import version
-from rsl_rl.runners import DistillationRunner, OnPolicyRunner
 
 from isaaclab.envs import DirectMARLEnvCfg, DirectRLEnvCfg, ManagerBasedRLEnvCfg
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils.assets import retrieve_file_path
-from isaaclab.utils.dict import print_dict
 from isaaclab.utils.math import matrix_from_quat
 from isaaclab.utils.string import list_intersection, string_to_callable
 
-from isaaclab_rl.rsl_rl import (
-    RslRlBaseRunnerCfg,
-    RslRlVecEnvWrapper,
-    export_policy_as_jit,
-    export_policy_as_onnx,
-    handle_deprecated_rsl_rl_cfg,
+from isaaclab.app import add_launcher_args, launch_simulation
+from isaaclab.utils.seed import configure_seed
+from isaaclab_rl.entrypoints.backends.runner_rsl_rl import (
+    configure_rsl_rl_env_cfg, create_rsl_rl_runner, wrap_rsl_rl_env,
 )
-from isaaclab_rl.utils.pretrained_checkpoint import get_published_pretrained_checkpoint
-
-import isaaclab_tasks  # noqa: F401
-from isaaclab_tasks.utils import (
-    add_launcher_args,
-    get_checkpoint_path,
-    launch_simulation,
-    setup_preset_cli,
+from isaaclab_rl.entrypoints.common import (
+    apply_env_overrides, apply_video_recording, close_env, pre_launch_video_config, resolve_published_checkpoint,
 )
-from isaaclab_tasks.utils.hydra import hydra_task_config
+from isaaclab_rl.rsl_rl import RslRlBaseRunnerCfg
+from isaaclab_tasks.utils import get_checkpoint_path, resolve_task_config, setup_preset_cli
 
-# local imports
+# The local CLI shim adds the checkout root, as in the training launcher.
 import cli_args  # isort: skip
+from learning.rl_common.profiles import FIXED
 
-import bulb_removal_rl.tasks  # noqa: F401
+FIXED.register()
 from bulb_removal_rl.tasks.manager_based.bulb_removal_rl import mdp as bulb_mdp
 from bulb_removal_rl.tasks.manager_based.bulb_removal_rl.bulb_removal_rl_env_cfg import (
     GRASP_DISTANCE_THRESHOLD,
@@ -70,7 +59,7 @@ with contextlib.suppress(ImportError):
 
 # -- argparse ----------------------------------------------------------------
 parser = argparse.ArgumentParser(description="Play a checkpoint of an RL agent from RSL-RL.")
-parser.add_argument("--video", action="store_true", default=False, help="Record videos during play.")
+parser.add_argument("--video", nargs="?", const="viz:kit", default=None, help="Record videos during play.")
 parser.add_argument("--video_length", type=int, default=200, help="Length of the recorded video (in steps).")
 parser.add_argument(
     "--disable_fabric", action="store_true", default=False, help="Disable fabric and use USD I/O operations."
@@ -107,9 +96,6 @@ args_cli, remaining_args = setup_preset_cli(parser)
 if not math.isfinite(args_cli.grasp_metrics_interval) or args_cli.grasp_metrics_interval <= 0.0:
     parser.error("--grasp_metrics_interval must be finite and positive")
 
-if args_cli.video:
-    args_cli.enable_cameras = True
-
 
 # Call an external callback if requested. This gives opportunity to external code to register the environments
 # The function is expected to return a list of arguments that were not consumed by the callback.
@@ -118,14 +104,7 @@ if args_cli.external_callback:
     external_callback_function = string_to_callable(args_cli.external_callback, separator=".")
     remaining_args_env_registration = external_callback_function()
 
-# clear out sys.argv for Hydra
-# The remaining arguments are the arguments that were not consumed by both this scripts
-# argparser and (optionally) the external callback function.
 remaining_args = list_intersection(remaining_args, remaining_args_env_registration)
-sys.argv = [sys.argv[0]] + remaining_args
-
-# Check for installed RSL-RL version
-installed_version = metadata.version("rsl-rl-lib")
 
 
 def print_reward_diagnostics(env, timestep: int) -> None:
@@ -211,32 +190,21 @@ def print_reward_diagnostics(env, timestep: int) -> None:
     )
 
 
-@hydra_task_config(args_cli.task, args_cli.agent)
 def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agent_cfg: RslRlBaseRunnerCfg):
     """Play with RSL-RL agent."""
-    with launch_simulation(env_cfg, args_cli):
-        # grab task name for checkpoint path
-        task_name = args_cli.task.split(":")[-1]
-        train_task_name = task_name.replace("-Play", "")
-
-        # override configurations with non-hydra CLI arguments
+    pre_launch_video_config(env_cfg, args_cli)
+    with launch_simulation(env_cfg, args_cli), contextlib.ExitStack() as cleanup:
+        apply_env_overrides(args_cli, env_cfg)
         agent_cfg = cli_args.update_rsl_rl_cfg(agent_cfg, args_cli)
-        env_cfg.scene.num_envs = args_cli.num_envs if args_cli.num_envs is not None else env_cfg.scene.num_envs
-
-        # handle deprecated configurations
-        agent_cfg = handle_deprecated_rsl_rl_cfg(agent_cfg, installed_version)
-
-        # set the environment seed
-        # note: certain randomizations occur in the environment initialization so we set the seed here
+        agent_cfg.device = env_cfg.sim.device
         env_cfg.seed = agent_cfg.seed
-        env_cfg.sim.device = args_cli.device if args_cli.device is not None else env_cfg.sim.device
 
         # specify directory for logging experiments
         log_root_path = os.path.join("logs", "rsl_rl", agent_cfg.experiment_name)
         log_root_path = os.path.abspath(log_root_path)
         print(f"[INFO] Loading experiment from directory: {log_root_path}")
         if args_cli.use_pretrained_checkpoint:
-            resume_path = get_published_pretrained_checkpoint("rsl_rl", train_task_name)
+            resume_path = resolve_published_checkpoint("rsl_rl", args_cli.task, env_cfg, args_cli.agent)
             if not resume_path:
                 print("[INFO] Unfortunately a pre-trained checkpoint is currently unavailable for this task.")
                 return
@@ -250,69 +218,20 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
         # set the log directory for the environment
         env_cfg.log_dir = log_dir
 
-        # create isaac environment
-        env = gym.make(args_cli.task, cfg=env_cfg, render_mode="rgb_array" if args_cli.video else None)
-
-        # convert to single-agent instance if required by the RL algorithm
-        if isinstance(env.unwrapped.cfg, DirectMARLEnvCfg):
-            from isaaclab.envs import multi_agent_to_single_agent
-
-            env = multi_agent_to_single_agent(env)
-
-        # wrap for video recording
-        if args_cli.video:
-            video_kwargs = {
-                "video_folder": os.path.join(log_dir, "videos", "play"),
-                "step_trigger": lambda step: step == 0,
-                "video_length": args_cli.video_length,
-                "disable_logger": True,
-            }
-            print("[INFO] Recording videos during play.")
-            print_dict(video_kwargs, nesting=4)
-            env = gym.wrappers.RecordVideo(env, **video_kwargs)
-
-        # wrap around environment for rsl-rl
-        env = RslRlVecEnvWrapper(env, clip_actions=agent_cfg.clip_actions)
-
-        print(f"[INFO]: Loading model checkpoint from: {resume_path}")
-        # load previously trained model
-        if agent_cfg.class_name == "OnPolicyRunner":
-            runner = OnPolicyRunner(env, agent_cfg.to_dict(), log_dir=None, device=agent_cfg.device)
-        elif agent_cfg.class_name == "DistillationRunner":
-            runner = DistillationRunner(env, agent_cfg.to_dict(), log_dir=None, device=agent_cfg.device)
-        else:
-            raise ValueError(f"Unsupported runner class: {agent_cfg.class_name}")
-        runner.load(resume_path)
-
-        # obtain the trained policy for inference
+        apply_video_recording(env_cfg, log_dir, args_cli, subdir="play", checkpoint_path=resume_path)
+        configure_rsl_rl_env_cfg(env_cfg, agent_cfg, inference=True)
+        env = gym.make(args_cli.task, cfg=env_cfg)
+        # Late binding closes the outer wrapper, or the raw env if wrapping fails.
+        cleanup.callback(lambda: close_env(env))
+        env = wrap_rsl_rl_env(env, agent_cfg)
+        runner = create_rsl_rl_runner(env, agent_cfg, inference=True)
+        if args_cli.deterministic:
+            configure_seed(env_cfg.seed, torch_deterministic=True)
+        runner.load(resume_path, map_location=agent_cfg.device)
         policy = runner.get_inference_policy(device=env.unwrapped.device)
-
-        # export the trained policy to JIT and ONNX formats
-        export_model_dir = os.path.join(os.path.dirname(resume_path), "exported")
-
-        if version.parse(installed_version) >= version.parse("4.0.0"):
-            # use the new export functions for rsl-rl >= 4.0.0
-            runner.export_policy_to_jit(path=export_model_dir, filename="policy.pt")
-            runner.export_policy_to_onnx(path=export_model_dir, filename="policy.onnx")
-            policy_nn = None  # Not needed for rsl-rl >= 4.0.0
-        else:
-            # extract the neural network for rsl-rl < 4.0.0
-            if version.parse(installed_version) >= version.parse("2.3.0"):
-                policy_nn = runner.alg.policy
-            else:
-                policy_nn = runner.alg.actor_critic
-
-            # extract the normalizer
-            if hasattr(policy_nn, "actor_obs_normalizer"):
-                normalizer = policy_nn.actor_obs_normalizer
-            elif hasattr(policy_nn, "student_obs_normalizer"):
-                normalizer = policy_nn.student_obs_normalizer
-            else:
-                normalizer = None
-
-            # export to JIT and ONNX
-            export_policy_as_jit(policy_nn, normalizer=normalizer, path=export_model_dir, filename="policy.pt")
-            export_policy_as_onnx(policy_nn, normalizer=normalizer, path=export_model_dir, filename="policy.onnx")
+        export_model_dir = os.path.join(log_dir, "exported")
+        runner.export_policy_to_jit(path=export_model_dir, filename="policy.pt")
+        runner.export_policy_to_onnx(path=export_model_dir, filename="policy.onnx")
 
         dt = env.unwrapped.step_dt
         grasp_metrics_interval_steps = max(1, round(args_cli.grasp_metrics_interval / dt))
@@ -342,10 +261,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
                     # env stepping
                     obs, _, dones, _ = env.step(actions)
                     # reset recurrent states for episodes that have terminated
-                    if version.parse(installed_version) >= version.parse("4.0.0"):
-                        policy.reset(dones)
-                    else:
-                        policy_nn.reset(dones)
+                    policy.reset(dones)
                 timestep += 1
                 done_now = bool(torch.as_tensor(dones).any().item())
                 if (
@@ -398,11 +314,9 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
                 if args_cli.real_time and sleep_time > 0:
                     time.sleep(sleep_time)
 
-            # close the simulator
-            env.close()
         except KeyboardInterrupt:
             pass
 
 
 if __name__ == "__main__":
-    main()
+    main(*resolve_task_config(args_cli.task, args_cli.agent, overrides=remaining_args))

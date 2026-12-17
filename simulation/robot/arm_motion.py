@@ -10,10 +10,7 @@ import torch
 from simulation.robot.arm_kinematics import EndEffectorPose, FlightArmKinematics
 from simulation.robot.arm_trajectory import (
     CartesianQuinticTrajectory,
-    DEFAULT_CARTESIAN_MAX_ANGULAR_ACCELERATION_RAD_S2,
-    DEFAULT_CARTESIAN_MAX_ANGULAR_VELOCITY_RAD_S,
-    DEFAULT_CARTESIAN_MAX_LINEAR_ACCELERATION_M_S2,
-    DEFAULT_CARTESIAN_MAX_LINEAR_VELOCITY_M_S,
+    cartesian_limits_for_arm_speed,
     cartesian_start_pose,
 )
 
@@ -49,19 +46,14 @@ class ArmCartesianMotion:
     def __init__(self, arm_controller) -> None:
         self.arm = arm_controller
         self.kinematics = FlightArmKinematics()
+        limits = cartesian_limits_for_arm_speed(self.arm.max_speed_rad_s)
         self.trajectory = CartesianQuinticTrajectory(
-            max_linear_velocity_m_s=DEFAULT_CARTESIAN_MAX_LINEAR_VELOCITY_M_S,
-            max_linear_acceleration_m_s2=(
-                DEFAULT_CARTESIAN_MAX_LINEAR_ACCELERATION_M_S2
-            ),
-            max_angular_velocity_rad_s=min(
-                DEFAULT_CARTESIAN_MAX_ANGULAR_VELOCITY_RAD_S,
-                0.75 * self.arm.max_speed_rad_s,
-            ),
-            max_angular_acceleration_rad_s2=(
-                DEFAULT_CARTESIAN_MAX_ANGULAR_ACCELERATION_RAD_S2
-            ),
+            max_linear_velocity_m_s=limits.max_linear_velocity_m_s,
+            max_linear_acceleration_m_s2=limits.max_linear_acceleration_m_s2,
+            max_angular_velocity_rad_s=limits.max_angular_velocity_rad_s,
+            max_angular_acceleration_rad_s2=limits.max_angular_acceleration_rad_s2,
         )
+        self.trajectory_speed_scale = limits.time_scale
         self._trajectory_joint_seed = None
         self._last_target_position = None
         self.last_fk_body_position_error_m = 0.0

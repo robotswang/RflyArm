@@ -6,40 +6,30 @@ from typing import Any
 
 import numpy as np
 
+from rflyarm.core.transforms import rotation_matrix_from_quaternion
+from learning.il_common.observations import (
+    ExactFrameJoiner,
+    HAND_CAMERA_TOPIC,
+    HEAD_CAMERA_TOPIC,
+    image_message_to_array,
+    message_timestamp_ns,
+)
+
 from .schema import (
     ARM_JOINT_NAMES,
-    HAND_IMAGE_KEY,
-    HEAD_IMAGE_KEY,
-    IMAGE_CHANNELS,
-    IMAGE_HEIGHT,
+    HAND_IMAGE_KEY as HAND_IMAGE_KEY,
+    HEAD_IMAGE_KEY as HEAD_IMAGE_KEY,
     IMAGE_KEYS,
-    IMAGE_WIDTH,
     gripper_normalized_to_angle,
     validate_action,
     validate_state,
 )
 
-HEAD_CAMERA_TOPIC = "/head_camera/color/image_raw"
-HAND_CAMERA_TOPIC = "/hand_camera/color/image_raw"
+
 # The bridge-side velocity publisher should use a stamped Twist (or Odometry)
 # message on this topic.  Keeping the topic local to hover IL avoids changing
 # the existing pose message type and preserves exact-time state joining.
 DRONE_VELOCITY_TOPIC = "/drone/velocity"
-
-
-def message_timestamp_ns(message: Any) -> int | None:
-    header = getattr(message, "header", None)
-    stamp = getattr(header, "stamp", None)
-    if stamp is None:
-        return None
-    try:
-        sec = int(stamp.sec)
-        nanosec = int(stamp.nanosec)
-    except (AttributeError, TypeError, ValueError, OverflowError):
-        return None
-    if sec < 0 or nanosec < 0 or nanosec >= 1_000_000_000:
-        return None
-    return sec * 1_000_000_000 + nanosec
 
 
 def parse_named_positions(message: Any) -> dict[str, float]:
@@ -53,12 +43,11 @@ def parse_named_positions(message: Any) -> dict[str, float]:
 
 
 def parse_platform_velocity(message: Any) -> tuple[np.ndarray, np.ndarray]:
-    """Decode world linear and body angular platform velocity from ROS data.
+    """Decode platform velocity vectors in their published frames.
 
     The accepted message layouts are ``TwistStamped`` (``message.twist``) and
-    ``Odometry`` (``message.twist.twist``).  The producer must publish linear
-    velocity in the world frame and angular velocity in the flight-body frame,
-    matching the simulator flight-controller state contract.
+    ``Odometry`` (``message.twist.twist``).  Frame conversion requires the
+    synchronized pose and is performed in build_state.
     """
 
     value = message
@@ -86,49 +75,13 @@ def parse_platform_velocity(message: Any) -> tuple[np.ndarray, np.ndarray]:
     return linear_array, angular_array
 
 
-def image_message_to_array(message: Any) -> np.ndarray:
-    height = int(message.height)
-    width = int(message.width)
-    encoding = str(getattr(message, "encoding", "rgb8") or "rgb8").lower()
-    if (height, width) != (IMAGE_HEIGHT, IMAGE_WIDTH) or encoding != "rgb8":
-        raise RuntimeError(
-            f"expected rgb8 image {(IMAGE_HEIGHT, IMAGE_WIDTH)}, got "
-            f"{encoding} {(height, width)}"
-        )
-    row_bytes = width * IMAGE_CHANNELS
-    step = int(getattr(message, "step", row_bytes) or row_bytes)
-    if step != row_bytes:
-        raise RuntimeError(f"expected tightly packed RGB rows, got step={step}")
-    data = np.frombuffer(message.data, dtype=np.uint8)
-    if data.size != height * row_bytes:
-        raise RuntimeError(f"unexpected RGB payload size: {data.size}")
-    return np.ascontiguousarray(data.reshape((height, width, IMAGE_CHANNELS)))
-
-
-def _quat_to_matrix(quaternion: tuple[float, float, float, float]) -> np.ndarray:
-    x, y, z, w = quaternion
-    norm = math_sqrt(x * x + y * y + z * z + w * w)
-    if norm < 1.0e-8 or not np.isfinite(norm):
-        raise ValueError("pose quaternion must be non-zero and finite")
-    x, y, z, w = (value / norm for value in quaternion)
-    return np.asarray(
-        [
-            [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - z * w), 2.0 * (x * z + y * w)],
-            [2.0 * (x * y + z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - x * w)],
-            [2.0 * (x * z - y * w), 2.0 * (y * z + x * w), 1.0 - 2.0 * (x * x + y * y)],
-        ],
-        dtype=np.float64,
-    )
-
-
-def math_sqrt(value: float) -> float:
-    return float(np.sqrt(value))
-
-
 def geometric_attitude_error(quaternion: tuple[float, float, float, float]) -> np.ndarray:
     """Return ``0.5 vee(R_ref.T R - R.T R_ref)`` for identity reference."""
 
-    rotation = _quat_to_matrix(quaternion)
+    return _attitude_error(rotation_matrix_from_quaternion(quaternion))
+
+
+def _attitude_error(rotation: np.ndarray) -> np.ndarray:
     skew = 0.5 * (rotation - rotation.T)
     return np.asarray((skew[2, 1], skew[0, 2], skew[1, 0]), dtype=np.float32)
 
@@ -151,15 +104,19 @@ def build_state(
         ],
         dtype=np.float32,
     )
-    attitude_error = geometric_attitude_error(
-        (
-            float(pose.orientation.x),
-            float(pose.orientation.y),
-            float(pose.orientation.z),
-            float(pose.orientation.w),
-        )
+    quaternion = (
+        float(pose.orientation.x),
+        float(pose.orientation.y),
+        float(pose.orientation.z),
+        float(pose.orientation.w),
     )
+    rotation = rotation_matrix_from_quaternion(quaternion)
+    attitude_error = _attitude_error(rotation)
     linear_velocity_world, angular_velocity_body = parse_platform_velocity(velocity_message)
+    # Legacy feedback already carries body rates. The map-frame bridge
+    # publishes both vectors in world coordinates, while ACT expects body rates.
+    if getattr(getattr(velocity_message, "header", None), "frame_id", "") == "map":
+        angular_velocity_body = (rotation.T @ angular_velocity_body).astype(np.float32)
     positions = parse_named_positions(joint_state_message)
     missing = [*ARM_JOINT_NAMES, "gripper"]
     missing = [name for name in missing if name not in positions]
@@ -199,64 +156,14 @@ def build_action(
     )
 
 
-class TimestampFrameJoiner:
+class TimestampFrameJoiner(ExactFrameJoiner):
     """Join v2 platform pose/velocity, measured joints, and both images."""
 
     def __init__(self, *, max_pending: int = 128) -> None:
-        self.max_pending = int(max_pending)
-        if self.max_pending <= 0:
-            raise ValueError("max_pending must be positive")
-        self._streams: dict[str, dict[int, Any]] = {
-            "pose": {},
-            "joint_state": {},
-            "drone_velocity": {},
-            HEAD_IMAGE_KEY: {},
-            HAND_IMAGE_KEY: {},
-        }
-        self.last_emitted_timestamp_ns: int | None = None
-
-    def add(self, stream: str, message: Any, value: Any = None) -> bool:
-        if stream not in self._streams:
-            raise KeyError(f"unknown stream {stream}")
-        timestamp_ns = message_timestamp_ns(message)
-        if timestamp_ns is None:
-            return False
-        self._streams[stream][timestamp_ns] = message if value is None else value
-        self._trim()
-        return True
-
-    def _trim(self) -> None:
-        timestamps: set[int] = set()
-        for stream in self._streams.values():
-            timestamps.update(stream)
-        if len(timestamps) <= self.max_pending:
-            return
-        keep_from = sorted(timestamps)[-self.max_pending]
-        for stream in self._streams.values():
-            for timestamp_ns in list(stream):
-                if timestamp_ns < keep_from:
-                    stream.pop(timestamp_ns, None)
-
-    def peek_ready(self) -> tuple[int, dict[str, Any]] | None:
-        common: set[int] | None = None
-        for stream in self._streams.values():
-            common = set(stream) if common is None else common.intersection(stream)
-        if not common:
-            return None
-        for timestamp_ns in sorted(common):
-            if (
-                self.last_emitted_timestamp_ns is not None
-                and timestamp_ns <= self.last_emitted_timestamp_ns
-            ):
-                self.mark_emitted(timestamp_ns)
-                continue
-            return timestamp_ns, {name: stream[timestamp_ns] for name, stream in self._streams.items()}
-        return None
-
-    def mark_emitted(self, timestamp_ns: int) -> None:
-        for stream in self._streams.values():
-            stream.pop(int(timestamp_ns), None)
-        self.last_emitted_timestamp_ns = int(timestamp_ns)
+        super().__init__(
+            ("pose", "joint_state", "drone_velocity", *IMAGE_KEYS),
+            max_pending=max_pending,
+        )
 
 
 class LatestHoverFrameJoiner:
@@ -286,7 +193,10 @@ class LatestHoverFrameJoiner:
         self.poses: dict[int, Any] = {}
         self.joints: dict[int, Any] = {}
         self.velocities: dict[int, Any] = {}
-        self.images: dict[str, dict[int, np.ndarray]] = {
+        # Image values may be decoded arrays or raw ROS messages.  Deployment
+        # stores the latter in the callback and decodes only the timestamp pair
+        # that is actually consumed, keeping 50 Hz ROS callbacks bounded.
+        self.images: dict[str, dict[int, Any]] = {
             key: {} for key in self.image_keys
         }
         self.last_emitted_timestamp_ns: int | None = None
@@ -317,13 +227,18 @@ class LatestHoverFrameJoiner:
         self._trim()
         return True
 
-    def add_image(self, image_key: str, message: Any, image: np.ndarray) -> bool:
+    def add_image(
+        self,
+        image_key: str,
+        message: Any,
+        image: np.ndarray | None = None,
+    ) -> bool:
         if image_key not in self.image_keys:
             raise KeyError(f"unknown image stream: {image_key}")
         timestamp_ns = message_timestamp_ns(message)
         if timestamp_ns is None:
             return False
-        self.images[image_key][timestamp_ns] = image
+        self.images[image_key][timestamp_ns] = message if image is None else image
         self._trim()
         return True
 
@@ -401,7 +316,11 @@ class LatestHoverFrameJoiner:
             exact = stream.get(timestamp_ns)
             if exact is not None:
                 image_timestamps[key] = timestamp_ns
-                images[key] = exact
+                images[key] = (
+                    exact
+                    if isinstance(exact, np.ndarray)
+                    else image_message_to_array(exact)
+                )
                 continue
             if self.max_image_age_ns <= 0:
                 return None
@@ -413,7 +332,12 @@ class LatestHoverFrameJoiner:
             if age_ns > self.max_image_age_ns:
                 return None
             image_timestamps[key] = image_timestamp_ns
-            images[key] = stream[image_timestamp_ns]
+            value = stream[image_timestamp_ns]
+            images[key] = (
+                value
+                if isinstance(value, np.ndarray)
+                else image_message_to_array(value)
+            )
         self.last_image_age_ns = max(
             timestamp_ns - image_timestamps[key] for key in self.image_keys
         )

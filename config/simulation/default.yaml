@@ -1,0 +1,7 @@
+# Physical and publication clocks are part of the existing ROS and IL contract.
+device: cuda:0
+cameras: true
+lidar: true
+lidar_motion_bvh: false
+physics_hz: 250
+render_hz: 50
