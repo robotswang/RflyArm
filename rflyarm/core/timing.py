@@ -1,4 +1,4 @@
-"""Shared single-vehicle simulation and dataset timing. RL tasks use their own clocks."""
+"""Simulation, rendering and ROS publication rates."""
 
 PHYSICS_HZ = 250
 STATE_HZ = 50

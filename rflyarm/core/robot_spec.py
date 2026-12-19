@@ -93,8 +93,7 @@ GRIPPER_FEEDBACK_TOLERANCE_RAD = 1.0e-3
 # span in one physics step: the jaws reached 28-52 rad/s, the contact rang by
 # ~0.48 rad (46% of full travel), and the reaction impulse tilted the fixed
 # platform past its 1e-5 quaternion tolerance.  A 0.5 rad/s limit makes the full
-# open-to-close stroke take about 2.1 s and leaves intermediate frames for the
-# imitation policy to observe the closing motion.
+# open-to-close stroke take about 2.1 s.
 GRIPPER_TARGET_SLEW_RAD_S = 0.5
 
 

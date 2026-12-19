@@ -18,7 +18,9 @@ def command_endpoints_ready(node):
     ready = True
     for topic in (TOPICS.task_command, TOPICS.drone_command_velocity):
         names = [sub.node_name for sub in node.get_subscriptions_info_by_topic(topic)]
-        if not names:
+        # Fast DDS may discover the endpoint before its ROS node metadata.
+        # Never publish until the only subscriber has the expected name.
+        if not names or names == ["_NODE_NAME_UNKNOWN_"]:
             ready = False
         elif names != ["rflyarm_bridge"]:
             raise RuntimeError(f"Unexpected simulation subscribers on {topic}: {names}")
@@ -27,7 +29,13 @@ def command_endpoints_ready(node):
 
 def main():
     # Allocate a separate local domain. Refuse to drive any pre-existing node.
-    os.environ.update(ROS_DOMAIN_ID="168", ROS_LOCALHOST_ONLY="1", RMW_IMPLEMENTATION="rmw_fastrtps_cpp")
+    os.environ.update(ROS_DOMAIN_ID="168", RMW_IMPLEMENTATION="rmw_fastrtps_cpp")
+    if sys.platform == "win32":
+        os.environ.pop("ROS_LOCALHOST_ONLY", None)
+        os.environ.pop("ROS_STATIC_PEERS", None)
+        os.environ["ROS_AUTOMATIC_DISCOVERY_RANGE"] = "LOCALHOST"
+    else:
+        os.environ["ROS_LOCALHOST_ONLY"] = "1"
     import rclpy
     from geometry_msgs.msg import PoseStamped, TwistStamped
     from std_msgs.msg import String
@@ -41,7 +49,8 @@ def main():
             raise RuntimeError("Test domain is already in use")
         sim = subprocess.Popen(
             [sys.executable, str(ROOT / "run.py"), "sim", "--viz", "none", "--no-cameras", "--no-lidar"],
-            start_new_session=True,
+            start_new_session=sys.platform != "win32",
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0,
         )
         state = {}
         modes = set()

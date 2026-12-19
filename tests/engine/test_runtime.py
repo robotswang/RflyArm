@@ -1,7 +1,6 @@
 """CPU checks for the shared scene lifecycle, with no Isaac app or ROS graph."""
 
 import sys
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call
 
@@ -21,14 +20,12 @@ def test_fixed_pose_and_sensor_switches(monkeypatch):
     monkeypatch.setenv("RFLYARM_ENABLE_LIDAR", "0")
     monkeypatch.setenv("RFLYARM_ENABLE_CAMERAS", "0")
     monkeypatch.setenv(runtime.FIXED_PLATFORM_ENV, "1")
-    monkeypatch.setenv(runtime.IL_PLATFORM_DX_ENV, "0.03")
-    monkeypatch.setenv(runtime.IL_PLATFORM_DY_ENV, "-0.05")
     launch = Mock()
     monkeypatch.setattr(runtime, "launch", launch)
     runtime.main(None)
     profile = launch.call_args.args[1]
     assert not profile.airborne and not profile.cameras and not profile.lidar
-    assert profile.initial_pose == pytest.approx((0.09, -0.25, 7.751665, 0, 0, 0, 1))
+    assert profile.initial_pose == pytest.approx((0.06, -0.2, 7.751665, 0, 0, 0, 1))
     assert profile.target_xyzyaw == (0.0, 0.0, 1.0, 0.0)
     assert profile.synchronized_state_queue_depth is None
     assert profile.camera_queue_depth is None
@@ -36,10 +33,9 @@ def test_fixed_pose_and_sensor_switches(monkeypatch):
 
 
 def test_hover_profile_is_independent_of_normal_sensor_flags(monkeypatch):
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "bulb_removal_hover_il/src"))
     monkeypatch.setenv("RFLYARM_ENABLE_LIDAR", "1")
     monkeypatch.setenv("RFLYARM_ENABLE_CAMERAS", "0")
-    from bulb_removal_hover_il import hover_runtime as hover
+    from simulation.hover import runtime as hover
 
     profile = hover._profile(hover_arm_speed=hover.HoverArmSpeedConfig(0.5, 0.6))
     assert profile.airborne and profile.cameras and not profile.lidar

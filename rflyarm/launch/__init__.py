@@ -1,1 +1,1 @@
-"""Process boundaries for ROS, Kit and learning environments."""
+"""Simulation and ROS 2 process launchers."""

@@ -1,6 +1,5 @@
 """Launch the single-vehicle runtime with Isaac Lab's Kit-backed PhysX backend."""
 
-import os
 import sys
 
 
@@ -19,7 +18,7 @@ def run_kit(runtime, *, visualizer, device, enable_cameras, kit_args=""):
     options = dict(
         visualizer=visualizer,
         device=device,
-        enable_cameras=enable_cameras or bool(os.getenv("RFLYARM_AGENT_PREVIEW")),
+        enable_cameras=enable_cameras,
         kit_args=kit_args,
     )
     with launch_simulation(cfg, options):
