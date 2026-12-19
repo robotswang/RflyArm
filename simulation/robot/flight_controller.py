@@ -169,6 +169,12 @@ class FlightController(FlightVelocityControl):
         # ROS commands must not discard the x/y force needed to resist contact
         # friction at the ceiling.
 
+    def hold_current_pose(self) -> None:
+        """Reacquire position control after an external thrust/torque command."""
+        position, quaternion, _, _ = self.state()
+        self.position_integral.zero_()
+        self.set_target(position[0], yaw=float(self._yaw(quaternion)[0]))
+
     def lock_platform(self) -> None:
         """Lock the platform while resetting controller integral state."""
 

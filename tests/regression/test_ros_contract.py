@@ -238,3 +238,41 @@ def test_task_is_deferred_until_physics_step(bridge):
     velocity.header.frame_id = "flight_base"
     bridge._flight_velocity_callback(velocity)
     assert bridge.flight.set_velocity_target.call_count == 1
+
+
+@pytest.mark.parametrize("gui", [True, False])
+def test_paused_management_keeps_ros_alive_without_advancing_physics(bridge, gui):
+    from std_msgs.msg import String
+
+    from simulation.engine.loop import run_loop
+    from simulation.ros import management
+
+    app, sim, scene, vehicle = Mock(), Mock(has_gui=gui), Mock(), Mock()
+    sim.get_physics_dt.return_value = 0.004
+    app.is_running.side_effect = [True, True, False]
+    with (
+        patch.object(management, "SceneReset"),
+        patch.object(management, "SimSensors"),
+        patch.object(management, "ContactSensing"),
+        patch.object(management, "WrenchControl"),
+    ):
+        manager = management.SimulationManager(
+            bridge, sim, scene, vehicle, Mock(airborne=False, initial_pose=None),
+            Mock(), Mock(), Mock(), Mock(),
+        )
+    commands = {
+        call.args[1]: call.args[2] for call in bridge.node.create_subscription.call_args_list
+    }
+    commands["/sim/command"](String(data='{"action":"pause"}'))
+    with patch.object(bridge, "process_commands") as spin:
+        run_loop(
+            app, sim, scene, dt=0.004, vehicle=vehicle, ros=bridge,
+            cameras=Mock(), markers=Mock(), rotors=Mock(), manager=manager,
+        )
+    assert spin.call_count == 2
+    sim.step.assert_not_called()
+    assert sim.render.called is gui
+    vehicle.update.assert_not_called()
+    assert manager.control.sim_time_ns == 0
+    commands["/sim/command"](String(data='{"action":"resume"}'))
+    assert manager.advance_requested()

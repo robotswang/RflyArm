@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from simulation.engine.profile import RuntimeProfile
 
 
@@ -25,12 +27,19 @@ class Vehicle:
     """Own the startup hold and the one-way takeoff transition."""
 
     def __init__(self, robot, dt: float, profile: RuntimeProfile, platform_joint):
+        self.robot = robot
+        self.reset(dt, profile, platform_joint)
+
+    def reset(self, dt: float, profile: RuntimeProfile, platform_joint) -> None:
+        """Rebuild controllers and discard stale commands without changing the articulation."""
         from simulation.robot.arm_controller import FlightArmController
         from simulation.robot.flight_controller import FlightController
         from simulation.robot.gripper_controller import FlightGripperController
         from simulation.robot.multirotor_dynamics import MultirotorDynamics
 
-        self.robot = robot
+        robot = self.robot
+        self.control_mode = "internal"
+        self._wrench = None
         self.target = profile.target_xyzyaw
         self.active = profile.airborne
         lock = None
@@ -70,13 +79,50 @@ class Vehicle:
         print(f"[Rflyarm] takeoff command accepted: target={self.target[:3]} yaw={self.target[3]:.3f}")
         return True
 
+    def configure_flight(self, mode, wind_mps, external_force_n, battery_scale) -> None:
+        """Set the requested controller and the virtual actuator/environment limits."""
+        if mode != self.control_mode:
+            self._release_wrench()
+            self.control_mode = mode
+        self.dynamics.configure_environment(wind_mps, external_force_n, battery_scale)
+
+    def command_wrench(self, values) -> None:
+        if not self.active or self.flight.platform_locked or self.control_mode != "wrench":
+            raise ValueError("take off, unlock and select control_mode='wrench' first")
+        self._wrench = self.dynamics.last_applied.new_tensor(values).reshape(1, 6)
+        self._received_at = time.monotonic()
+
+    def _release_wrench(self) -> None:
+        if self._wrench is None:
+            return
+        # Discard any old pose/velocity references while transferring control.
+        self._wrench = None
+        if not self.flight.platform_locked:
+            self.flight.hold_current_pose()
+
+    def _update_flight(self) -> None:
+        if self._wrench is not None and (
+            self.flight.platform_locked or time.monotonic() - self._received_at >= 0.5
+        ):
+            self._release_wrench()
+        if self._wrench is not None:
+            self.dynamics.apply_wrench(self._wrench, preserve_collective=True)
+        else:
+            self.dynamics.apply_wrench(
+                self.flight.compute(), preserve_collective=self.flight.preserve_collective_thrust
+            )
+
+    @property
+    def active_controller(self) -> str:
+        if not self.active or self.flight.platform_locked:
+            return "locked"
+        return "wrench" if self._wrench is not None else "internal"
+
     def update(self, dt: float) -> None:
         self.robot.set_joint_position_target_index(target=self.hold_target, joint_ids=self.locked_ids)
         self.arm.update(dt)
         self.gripper.update(dt)
         if self.active:
-            self.dynamics.apply_wrench(
-                self.flight.compute(), preserve_collective=self.flight.preserve_collective_thrust
-            )
+            self._update_flight()
         else:
             self.dynamics.idle()

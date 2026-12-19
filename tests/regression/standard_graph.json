@@ -30,13 +30,38 @@
       "RELIABLE",
       "VOLATILE"
     ],
+    "pub /contact/states": [
+      "std_msgs/msg/String",
+      "RELIABLE",
+      "VOLATILE"
+    ],
     "pub /drone/pose": [
       "geometry_msgs/msg/PoseStamped",
       "RELIABLE",
       "VOLATILE"
     ],
+    "pub /drone/rotor_states": [
+      "std_msgs/msg/String",
+      "RELIABLE",
+      "VOLATILE"
+    ],
     "pub /drone/velocity": [
       "geometry_msgs/msg/TwistStamped",
+      "RELIABLE",
+      "VOLATILE"
+    ],
+    "pub /gnss/fix": [
+      "sensor_msgs/msg/NavSatFix",
+      "RELIABLE",
+      "VOLATILE"
+    ],
+    "pub /gripper/wrench": [
+      "geometry_msgs/msg/WrenchStamped",
+      "RELIABLE",
+      "VOLATILE"
+    ],
+    "pub /ground_truth/objects": [
+      "std_msgs/msg/String",
       "RELIABLE",
       "VOLATILE"
     ],
@@ -80,6 +105,11 @@
       "BEST_EFFORT",
       "VOLATILE"
     ],
+    "pub /imu/data": [
+      "sensor_msgs/msg/Imu",
+      "RELIABLE",
+      "VOLATILE"
+    ],
     "pub /joint_states": [
       "sensor_msgs/msg/JointState",
       "RELIABLE",
@@ -87,6 +117,11 @@
     ],
     "pub /lidar/points": [
       "sensor_msgs/msg/PointCloud2",
+      "RELIABLE",
+      "VOLATILE"
+    ],
+    "pub /sim/status": [
+      "std_msgs/msg/String",
       "RELIABLE",
       "VOLATILE"
     ],
@@ -125,6 +160,11 @@
       "RELIABLE",
       "VOLATILE"
     ],
+    "sub /drone/cmd_wrench": [
+      "geometry_msgs/msg/WrenchStamped",
+      "RELIABLE",
+      "VOLATILE"
+    ],
     "sub /gripper/cmd_position": [
       "std_msgs/msg/Float64",
       "RELIABLE",
@@ -132,6 +172,16 @@
     ],
     "sub /joint_command": [
       "sensor_msgs/msg/JointState",
+      "RELIABLE",
+      "VOLATILE"
+    ],
+    "sub /sim/command": [
+      "std_msgs/msg/String",
+      "RELIABLE",
+      "VOLATILE"
+    ],
+    "sub /sim/config": [
+      "std_msgs/msg/String",
       "RELIABLE",
       "VOLATILE"
     ],

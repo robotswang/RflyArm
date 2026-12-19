@@ -7,7 +7,7 @@ from simulation.config import RENDER_INTERVAL
 
 def run_loop(
     app, sim, scene, *, dt, vehicle, ros, cameras, markers, rotors, lidar=None, lidar_tf=None,
-    stop_requested=None,
+    stop_requested=None, manager=None,
 ):
     """Issue commands before each physics step, then publish the resulting state."""
 
@@ -15,6 +15,8 @@ def run_loop(
     while app.is_running() and not (stop_requested and stop_requested()):
         if ros is not None:
             ros.process_commands()
+            if manager is not None and not manager.advance_requested():
+                continue
             ros.process_task_commands()
             ros.update_arm_trajectory(dt)
         vehicle.update(dt)
@@ -36,7 +38,9 @@ def run_loop(
             sim.render()
             if lidar is not None:
                 lidar.ensure_render_update()
-        if ros is not None:
+        if manager is not None:
+            manager.publish(dt)
+        elif ros is not None:
             ros.publish_states(sim_time_ns=round(step * dt * 1_000_000_000), dt=dt)
         if lidar_tf is not None and render_due:
             lidar_tf.publish(pose)
