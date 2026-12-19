@@ -1,0 +1,33 @@
+seed: 402
+# 局部规划坐标系，轴向与 map 一致，终点位于灯座正下方。
+room_m: [5.4, 5.0, 4.0]
+start_m: [1.2, 2.5, 1.6]
+socket_approach_m: [4.2, 2.5, 1.95]
+below_socket_m: 1.9
+# 解析障碍物中心和半尺寸（m），依次为横梁、吊灯、立柱、检修台。
+boxes_m:
+  - [[2.2, 2.5, 3.4], [0.3, 2.5, 0.25]]
+  - [[3.95, 1.55, 3.6], [0.25, 0.25, 0.35]]
+  - [[1.1, 4.5, 2.0], [0.25, 0.25, 2.0]]
+  - [[1.6, 1.2, 0.25], [0.6, 0.5, 0.25]]
+radius_m: 0.56
+edge_m: 0.55
+max_nodes: 6000
+resolution_m: 0.04
+corridor_margin_m: 0.18
+mass_kg: 7.069262
+speed_mps: 1.5
+accel_mps2: 2.2
+tilt_deg: 16
+thrust_n: 100
+sample_s: 0.04
+stop_fraction: 0.2
+obstacle_fraction: 0.5
+temporary_half_m: [0.18, 0.22, 1.65]
+control_steps: 25
+position_gain: 1.5
+velocity_damping: 0.16
+lead_s: 0.26
+target_tolerance_m: 0.07
+target_speed_mps: 0.06
+settle_timeout_s: 2.5

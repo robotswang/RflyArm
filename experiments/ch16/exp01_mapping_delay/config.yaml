@@ -1,0 +1,17 @@
+# 状态向量为横向偏差 x (mm)、轴向压入量 z (mm)、旋拧角度 (°)
+dt_s: 0.10
+duration_s: 6.0
+manual_timeout_s: 60
+start: [13.0, -16.0, 0.0]
+max_rate: [38.0, 25.0, 52.0]
+dead_zone: 0.025
+contact_band_mm: 2.0
+min_press_mm: 0.4
+contact_n: 10.0
+seed: 1601
+base_m: [0.06, -0.2, 7.751665]
+success_deg: 30.0
+# 单向传输延迟，指令和反馈各经历一次
+delays_ms: [0, 300]
+prediction_response_s: 0.04
+operator_gain_s: 3.15

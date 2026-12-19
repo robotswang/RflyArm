@@ -1,0 +1,25 @@
+# 第 7 章单次旋拧判据和接触力教学上限。离散位移和接触斜率是教学模型参数。
+seed: 1101
+training_runs: 3
+test_episodes: 12
+ticks: 14
+step_s: 0.4
+nominal_twist_deg: 5.9
+nominal_force_n: 124.0
+stiffness_n_mm: 38.0
+force_limit_n: 250.0
+success_deg: 30.0
+start_range_mm: 6
+expert_episodes: 8
+q_episodes: 300
+q_learning_rate: 0.18
+discount: 0.85
+
+decay: 0.30
+pulse_step: 3
+pulse_mm: 6
+safe_twist_gap_mm: 1
+# 两组 Isaac Sim 部署使用同一基座、初始 TCP 横向误差和接触门限。
+base_m: [0.06, -0.2, 7.751665]
+initial_mm: 4
+contact_n: 15.0

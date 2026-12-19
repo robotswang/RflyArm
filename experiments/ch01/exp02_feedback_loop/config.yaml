@@ -1,0 +1,18 @@
+seed: 1002
+start_m: [0.06, -0.2, 7.751665]
+inspect_samples: 6
+sample_steps: 25
+contact_n: 15.0
+hold_samples: 3
+force_limit_n: 250.0
+pregrasp: [0.0, 0.2, 0.55, 1.57, 1.57]
+grasp: [0.0, 0.2, 0.563, 1.57, 1.57]
+windup: [0.0, 0.2, 0.563, 0.95, 1.57]
+duration_s:
+  settle: 0.5
+  pregrasp: 5.2
+  grasp: 1.1
+  open: 0.4
+  windup: 2.4
+  close: 2.6
+  twist: 2.4

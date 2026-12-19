@@ -1,0 +1,16 @@
+seed: 3002
+start_m: [0.0, 0.0, 1.2]
+settle_steps: 250
+sample_steps: 30
+samples: 37
+gust_ticks: [3, 10]
+wind_mps: 5.0
+velocity_time_constant_s: 0.38
+command_limit_mps: 0.32
+pid: [1.5, 0.18, 0.42]
+weights: [9.0, 0.35]
+effort_weight: 0.75
+horizon: 12
+band_m: 0.03
+band_mps: 0.055
+hold_samples: 4

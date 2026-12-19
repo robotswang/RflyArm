@@ -1,0 +1,8 @@
+# 第 7 章实验 3 的教学门限，不能用于批准真实飞行。
+confidence: 0.95
+sample_sizes: [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000]
+gates:
+  min_success_lower: 0.80
+  max_unsafe_rate: 0.02
+  max_contact_n: 250.0
+  max_deadline_miss_rate: 0.01

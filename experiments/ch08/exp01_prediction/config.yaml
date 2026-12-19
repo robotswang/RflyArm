@@ -1,0 +1,8 @@
+seed: 8018
+train_rollouts: 56
+calibration_rollouts: 24
+coverage: 0.90
+test_rollouts: 24
+horizon: 10
+budget_mm: 0.55
+budget_n: 8

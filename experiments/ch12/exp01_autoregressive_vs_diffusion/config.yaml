@@ -1,0 +1,12 @@
+seed: 1207
+train_pairs: 32                 # 每个场景分别演示左绕、右绕
+test_cases: 12                  # 按完整轨迹划分，模型间共用
+horizon: 24
+epochs: 480                     # 每轮使用整个训练集，CPU
+noise_steps: 16
+contact_stiffness_n_mm: 150
+nominal_force_n: 123
+nominal_twist_deg: 36
+success_deg: 30                 # 旋拧增量严格大于本值
+force_limit_n: 250
+samples_per_scene: 6

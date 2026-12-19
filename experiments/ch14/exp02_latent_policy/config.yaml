@@ -1,0 +1,18 @@
+seed: 1402
+dt_s: 0.1
+steps: 19
+target_deg: 34
+tolerance_deg: 4
+force_limit_n: 134
+nominal_load_n: 124
+train_episodes: 48
+ensemble: 5
+test_pairs: 1
+imagined_starts: 520
+choices_per_start: 40
+imagination_horizon: 5
+quantile: 0.985
+load_shock_n: 106
+max_uncertain_steps: 3
+base_m: [0.06, -0.2, 7.751665]
+contact_n: 10

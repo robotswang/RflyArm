@@ -1,0 +1,5 @@
+/outputs/
+logs/
+*.log
+*.tmp
+*.bak

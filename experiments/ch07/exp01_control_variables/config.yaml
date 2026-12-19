@@ -1,0 +1,40 @@
+# All lengths in m, angles in degrees, time in simulation seconds.
+trials: 3
+seed: 7001
+# rate: outer attitude -> angular-rate reference. wrench: direct torque, one physics step.
+actuation: rate
+rate_steps: 20
+duration_s: 6.4
+hold_s: 0.5
+initial_xyz: [-0.12, -0.08, 1.0]
+initial_xy_jitter_m: 0.025
+alignment_height_m: 1.55
+position_tolerance_m: 0.05
+tilt_tolerance_deg: 4.0
+speed_tolerance_mps: 0.08
+unsafe_tilt_deg: 30.0
+contact_limit_n: 250.0
+# Apply one change at a time to each controller. Scale is not state of charge.
+conditions:
+  baseline: {}
+  wind: {wind_mps: [0.0, 3.0, 0.0]}
+  lamp: {target_offset_m: [0.2, -0.1, 0.0]}
+  thrust_limit: {battery_scale: 0.01}
+gains:
+  mass_kg: 7.069263
+  position_kp: [1.6, 1.6, 9.0]
+  position_kd: [2.25, 2.25, 5.0]
+rate:
+  # Output in rad/s. D uses the measured body angular velocity.
+  attitude_kp: [4.2, 4.2, 1.8]
+  attitude_kd: [0.12, 0.12, 0.08]
+  attitude_ki: [1.0, 1.0, 0.25]
+  limit: [0.45, 0.45, 0.45]
+  integral_limit: [0.15, 0.15, 0.08]
+wrench:
+  # Output in N m. Use new gains only with 4 ms feedback.
+  attitude_kp: [300, 300, 300]
+  attitude_kd: [125, 125, 125]
+  attitude_ki: [25, 25, 5]
+  limit: [50, 50, 20]
+  integral_limit: [1.5, 1.5, 0.2]
