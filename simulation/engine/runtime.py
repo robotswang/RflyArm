@@ -179,6 +179,13 @@ def run_scene(app, sim, scene, bulb, platform_joint, profile: RuntimeProfile) ->
             lidar = FlightLidar(app, sim.stage, robot, body_id)
             resources.callback(lidar.close)
             lidar_tf = LidarTransforms(ros.node, robot, body_id)
+        manager = None
+        if ros is not None:
+            from simulation.ros.management import SimulationManager
+
+            manager = SimulationManager(
+                ros, sim, scene, vehicle, profile, bulb, platform_joint, rotors, markers,
+            )
         run_loop(
             app,
             sim,
@@ -192,6 +199,7 @@ def run_scene(app, sim, scene, bulb, platform_joint, profile: RuntimeProfile) ->
             lidar=lidar,
             lidar_tf=lidar_tf,
             stop_requested=stop_requested,
+            manager=manager,
         )
 
 

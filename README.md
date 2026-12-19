@@ -65,7 +65,7 @@ NumPy 2.3.1 同时满足 Isaac Sim 和 Numba 的要求。重新执行 `uv sync` 
 
 ## ROS 2 控制
 
-标准场景发布 19 个话题，订阅 7 个话题。方向以仿真器为准。相机话题的 `<prefix>` 分别为 `/hand_camera` 和 `/head_camera`。悬停场景省略点云、`/tf` 和 `/tf_static`。
+标准场景发布 26 个话题，订阅 10 个话题。方向以仿真器为准。相机话题的 `<prefix>` 分别为 `/hand_camera` 和 `/head_camera`。悬停场景省略点云、`/tf` 和 `/tf_static`。
 
 | 模块 | 方向 | 话题 | 类型 | 说明 |
 |---|---|---|---|---|
@@ -83,10 +83,22 @@ NumPy 2.3.1 同时满足 Isaac Sim 和 Numba 的要求。重新执行 `uv sync` 
 | 任务 | 输入 | `/task/command` | `std_msgs/msg/String` | JSON 指令 `takeoff` 和 `platform_lock` |
 | 任务 | 输出 | `/task/states` | `std_msgs/msg/String` | 飞行、锁定和灯泡状态 |
 | 仿真时钟 | 输出 | `/clock` | `rosgraph_msgs/msg/Clock` | 仿真时间 |
+| 仿真 | 输入 | `/sim/command` | `std_msgs/msg/String` | 暂停、恢复、重置、步进 |
+| 仿真 | 输入 | `/sim/config` | `std_msgs/msg/String` | 局部更新本轮参数或指定下轮初始条件 |
+| 仿真 | 输出 | `/sim/status` | `std_msgs/msg/String` | 运行状态、轮次、步数、配置和执行结果 |
+| 飞行平台 | 输入 | `/drone/cmd_wrench` | `geometry_msgs/msg/WrenchStamped` | 机体系总推力与三轴力矩 |
+| 飞行平台 | 输出 | `/drone/rotor_states` | `std_msgs/msg/String` | 六旋翼推力、转速和饱和状态 |
+| 夹爪 | 输出 | `/gripper/wrench` | `geometry_msgs/msg/WrenchStamped` | 腕关节六维反力，含重力和惯性负载 |
+| 传感器 | 输出 | `/imu/data` | `sensor_msgs/msg/Imu` | 机体系角速度、比力和姿态 |
+| 传感器 | 输出 | `/gnss/fix` | `sensor_msgs/msg/NavSatFix` | 模拟 WGS84 定位 |
+| 物体 | 输出 | `/ground_truth/objects` | `std_msgs/msg/String` | 灯泡和灯座的位姿与速度真值 |
+| 接触 | 输出 | `/contact/states` | `std_msgs/msg/String` | 物理接触点、法向力和相对滑移速度 |
 | 激光雷达 | 输出 | `/lidar/points` | `sensor_msgs/msg/PointCloud2` | `lidar_link` 下的点云 |
 | 坐标变换 | 输出 | `/tf`、`/tf_static` | `tf2_msgs/msg/TFMessage` | `map → flight_base → lidar_link` |
 | RGB-D 相机 | 输出 | `<prefix>/color/image_raw`、`<prefix>/depth/image_raw` | `sensor_msgs/msg/Image` | 彩色图和深度图 |
 | RGB-D 相机 | 输出 | `<prefix>/color/camera_info`、`<prefix>/depth/camera_info` | `sensor_msgs/msg/CameraInfo` | 相机内参 |
+
+默认连续运行。需要逐步调试、重置环境、设置传感器噪声或直接控制推力时，参见[仿真管理与上层实验](docs/ros2.md#仿真管理与上层实验)。
 
 ### 检查通信
 
@@ -139,6 +151,7 @@ ros2 topic pub -r 20 --qos-depth 1 /drone/cmd_vel geometry_msgs/msg/TwistStamped
 | [simulation/robot](simulation/robot) | 飞控、旋翼动力学、机械臂与夹爪控制 |
 | [simulation/ros](simulation/ros) | 话题定义、控制指令、状态反馈和任务客户端 |
 | [simulation/world](simulation/world)、[sensors](simulation/sensors)、[visualization](simulation/visualization) | 场景、物理机构、相机、雷达和显示 |
+| [experiments](experiments) | 第 01 至 17 章的独立实验目录，通过 ROS 2 接入仿真 |
 | [tasks/bulb_removal](tasks/bulb_removal) | 拆灯流程、到位判据与旋转指标 |
 
 详见[仿真架构](docs/architecture.md)和[测试与验收](tests/README.md)。

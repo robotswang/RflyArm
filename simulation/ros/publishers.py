@@ -95,7 +95,7 @@ class StatePublishers:
         )
         self.task_state_publisher.publish(message)
 
-    def publish_states(self, sim_time_ns: int, dt: float) -> None:
+    def publish_states(self, sim_time_ns: int, dt: float, *, force=False) -> bool:
         sim_time_ns = int(sim_time_ns)
         if sim_time_ns < self.last_sim_time_ns:
             raise ValueError(f"Simulation time moved backwards: {sim_time_ns} < {self.last_sim_time_ns}")
@@ -110,7 +110,7 @@ class StatePublishers:
         self.clock_publisher.publish(clock)
 
         self.publish_accumulator += elapsed
-        state_publish_due = self.publish_accumulator >= self.publish_period
+        state_publish_due = force or self.publish_accumulator >= self.publish_period
         if state_publish_due:
             self.publish_accumulator %= self.publish_period
             position, quaternion, linear_velocity_w, angular_velocity_b = self.flight.state()
@@ -202,3 +202,4 @@ class StatePublishers:
         # already observed this physical step.
         for camera_publisher in self.depth_camera_publishers:
             camera_publisher.update(sim_time_ns, elapsed)
+        return state_publish_due

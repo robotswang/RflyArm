@@ -42,6 +42,8 @@ def test_scene_runs_with_and_without_ros(monkeypatch, offline, platform):
     # A disabled launch must not even import the ROS or RTX writer modules.
     monkeypatch.setitem(sys.modules, "simulation.ros.bridge", None if offline else bridge)
     monkeypatch.setitem(sys.modules, "simulation.world.lidar_mount", None if offline else lidar)
+    management = Mock()
+    monkeypatch.setitem(sys.modules, "simulation.ros.management", None if offline else management)
     monkeypatch.setitem(sys.modules, "simulation.visualization.rotors", Mock())
     monkeypatch.setitem(sys.modules, "simulation.world.scene_config", Mock())
     for name in ("SceneMarkers", "Vehicle", "mount_cameras", "_describe"):
@@ -70,7 +72,7 @@ def test_scene_runs_with_and_without_ros(monkeypatch, offline, platform):
     if not offline:
         ros = bridge.RflyarmRos2Bridge.return_value
         assert ros.process_commands.call_count == engine.RENDER_INTERVAL
-        assert ros.publish_states.call_count == engine.RENDER_INTERVAL
+        assert management.SimulationManager.return_value.publish.call_count == engine.RENDER_INTERVAL
         lidar.FlightLidar.return_value.close.assert_called_once()
         ros.shutdown.assert_called_once()
 

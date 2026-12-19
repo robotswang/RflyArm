@@ -58,6 +58,14 @@ def build_scene(profile: RuntimeProfile):
     if sim is None:
         sim = SimulationContext(simulation_config())
     compose_scene_layout(sim.stage, arm_max_joint_velocity_rad_s=profile.arm_physics_speed_rad_s)
+    import os
+
+    if os.environ.get("RFLYARM_NO_ROS") != "1":
+        from simulation.engine.episode import mount_socket
+        from simulation.ros.contact_sensing import enable_contact_reports
+
+        mount_socket(sim.stage)
+        enable_contact_reports(sim.stage)
     sim.set_camera_view(eye=VIEW_EYE, target=VIEW_TARGET)
     cfg = RflyarmSceneCfg(num_envs=1, env_spacing=0.0)
     if not profile.cameras:
