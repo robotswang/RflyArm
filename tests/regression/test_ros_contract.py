@@ -1,4 +1,4 @@
-"""Check Humble application endpoints including local QoS depths."""
+"""Check ROS 2 application endpoints including local QoS depths."""
 
 import json
 from pathlib import Path
@@ -14,7 +14,7 @@ SNAPSHOT = Path(__file__).with_name("ros_contract.json")
 
 @pytest.fixture
 def bridge(monkeypatch):
-    # In a system Python test, never mix ROS binaries from Isaac and Humble.
+    # Use only the ROS bindings selected by the test launcher.
     monkeypatch.delenv("ISAACSIM_PATH", raising=False)
     monkeypatch.delenv("ISAACLAB_PATH", raising=False)
     pytest.importorskip("rclpy")
@@ -162,10 +162,7 @@ def test_gripper_has_independent_queue_and_combined_targets_stay_atomic(bridge):
     assert bridge.gripper.set_named_targets.call_count == 2
 
 
-def test_state_timestamps_and_legacy_body_rates(bridge, monkeypatch):
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "bulb_removal_hover_il/src"))
-    from bulb_removal_hover_il.ros_observation import build_state
-
+def test_state_timestamps_and_map_frame_rates(bridge):
     bridge.arm_motion.sample_feedback.return_value.diagnostic_message = None
     bridge.arm_motion.sample_feedback.return_value.pose.as_message_data.return_value = [0.0] * 4
     bridge._body_to_world_ee_pose = Mock()
@@ -189,16 +186,11 @@ def test_state_timestamps_and_legacy_body_rates(bridge, monkeypatch):
     pose, v, joints, av = [p.publish.call_args.args[0] for p in pubs]
     assert pose.header.stamp == v.header.stamp == joints.header.stamp == av.header.stamp
     assert v.header.stamp.nanosec == 20_000_000
-    assert v.header.frame_id == "map" and abs(v.twist.angular.y - 1) < 1e-6
-
-    def state():
-        return build_state(pose, joints, hover_position=(0.0, 0.0, 0.0), velocity_message=v)
-
-    measured = state()
-    np.testing.assert_allclose(measured[6:12], [1, 2, 3, 1, 0, 0], atol=1e-6)
-    v.header.frame_id = "flight_base"
-    v.twist.angular.x, v.twist.angular.y = 1.0, 0.0
-    np.testing.assert_allclose(state(), measured, atol=1e-6)
+    assert v.header.frame_id == "map"
+    # The fixture has a 90-degree yaw, so body X maps to world Y.
+    linear, angular = v.twist.linear, v.twist.angular
+    assert (linear.x, linear.y, linear.z) == pytest.approx((1, 2, 3))
+    assert (angular.x, angular.y, angular.z) == pytest.approx((0, 1, 0), abs=1e-6)
     with pytest.raises(ValueError, match="backwards"):
         bridge.publish_states(1, 0.004)
 

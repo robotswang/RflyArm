@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import ExitStack
 import os
 import signal
+import sys
 
 from simulation.config import RENDER_INTERVAL
 from simulation.engine.loop import run_loop
@@ -46,7 +47,7 @@ class SceneMarkers:
         )
 
 
-def _describe(vehicle, dt, profile) -> None:
+def _describe(vehicle, dt, profile, *, ros_enabled=True) -> None:
     robot, flight, arm, gripper = vehicle.robot, vehicle.flight, vehicle.arm, vehicle.gripper
     print(f"[Rflyarm] bodies ({robot.num_bodies}): {robot.body_names}")
     print(f"[Rflyarm] joints ({robot.num_joints}): {robot.joint_names}")
@@ -58,6 +59,10 @@ def _describe(vehicle, dt, profile) -> None:
     position, orientation, _, _ = flight.state()
     print(f"[Rflyarm] initial flight-body position: {position[0].tolist()}")
     print(f"[Rflyarm] initial flight-body quaternion xyzw: {orientation[0].tolist()}")
+    if not ros_enabled:
+        mode = "internal hover control active" if vehicle.active else "platform locked at initial pose"
+        print(f"[Rflyarm] ROS 2 and RTX lidar disabled; {mode}")
+        return
     if vehicle.active:
         print(
             "[Rflyarm] takeoff: vehicle initialized airborne at the configured pose; "
@@ -104,14 +109,26 @@ def _stop_on_signal(resources: ExitStack):
         nonlocal stopping
         stopping = True
 
-    for sig in (signal.SIGINT, signal.SIGTERM):
+    signals = [signal.SIGINT, signal.SIGTERM]
+    if hasattr(signal, "SIGBREAK"):
+        signals.append(signal.SIGBREAK)
+    for sig in signals:
         previous = signal.signal(sig, request_stop)
         resources.callback(signal.signal, sig, previous)
     return lambda: stopping
 
 
-def run_scene(app, sim, scene, bulb, platform_joint, profile: RuntimeProfile) -> None:
+def _bridge_class():
     from simulation.ros.bridge import RflyarmRos2Bridge
+
+    return RflyarmRos2Bridge
+
+
+def run_scene(app, sim, scene, bulb, platform_joint, profile: RuntimeProfile) -> None:
+    ros_enabled = os.environ.get("RFLYARM_NO_ROS") != "1"
+    # Keep Ubuntu's original import order. On Windows the native Kit bridge
+    # can reload rclpy, so bind the application QoS classes after it starts.
+    bridge_class = _bridge_class() if ros_enabled and sys.platform != "win32" else None
     from simulation.visualization.rotors import RotorVisualizer
     from simulation.world.scene_config import ROTOR_VISUALS_ROOT
 
@@ -128,42 +145,40 @@ def run_scene(app, sim, scene, bulb, platform_joint, profile: RuntimeProfile) ->
     rotors.sync_to_usd()
     body_id = vehicle.flight.body_id
     cameras = mount_cameras(sim.stage, scene, profile, vehicle.arm.end_effector_body_id, body_id)
-    _describe(vehicle, dt, profile)
+    _describe(vehicle, dt, profile, ros_enabled=ros_enabled)
 
     # Always release native RTX writers before destroying their ROS context.
     with ExitStack() as resources:
         stop_requested = _stop_on_signal(resources)
-        if profile.lidar:
-            from simulation.world.lidar_mount import FlightLidar, LidarTransforms
+        ros = None
+        if ros_enabled:
+            if profile.lidar:
+                from simulation.world.lidar_mount import FlightLidar, LidarTransforms
 
-            # The native bridge probes rclpy during extension initialization.
-            # Let it finish before our application creates its own ROS context.
-            FlightLidar.enable_extensions(app)
-        ros = RflyarmRos2Bridge(
-            gripper_controller=vehicle.gripper,
-            arm_controller=vehicle.arm,
-            flight_controller=vehicle.flight,
-            camera_streams=cameras.streams,
-            request_takeoff=vehicle.request_takeoff,
-            takeoff_enabled=lambda: vehicle.active,
-            ceiling_bulb=bulb,
-            synchronized_state_queue_depth=profile.synchronized_state_queue_depth,
-            camera_queue_depth=profile.camera_queue_depth,
-            camera_reliability=profile.camera_reliability,
-        )
-        resources.callback(ros.shutdown)
+                # The native bridge probes rclpy during extension initialization.
+                # Let it finish before our application creates its own ROS context.
+                FlightLidar.enable_extensions(app)
+            if bridge_class is None:
+                bridge_class = _bridge_class()
+            ros = bridge_class(
+                gripper_controller=vehicle.gripper,
+                arm_controller=vehicle.arm,
+                flight_controller=vehicle.flight,
+                camera_streams=cameras.streams,
+                request_takeoff=vehicle.request_takeoff,
+                takeoff_enabled=lambda: vehicle.active,
+                ceiling_bulb=bulb,
+                synchronized_state_queue_depth=profile.synchronized_state_queue_depth,
+                camera_queue_depth=profile.camera_queue_depth,
+                camera_reliability=profile.camera_reliability,
+            )
+            resources.callback(ros.shutdown)
         markers.update_arm(vehicle)
         lidar = lidar_tf = None
-        if profile.lidar:
+        if ros is not None and profile.lidar:
             lidar = FlightLidar(app, sim.stage, robot, body_id)
             resources.callback(lidar.close)
             lidar_tf = LidarTransforms(ros.node, robot, body_id)
-        observer = None
-        if preview := os.getenv("RFLYARM_AGENT_PREVIEW"):
-            from simulation.visualization.observer import Observer
-
-            observer = Observer(sim.stage, preview)
-            resources.callback(observer.close)
         run_loop(
             app,
             sim,
@@ -176,7 +191,6 @@ def run_scene(app, sim, scene, bulb, platform_joint, profile: RuntimeProfile) ->
             rotors=rotors,
             lidar=lidar,
             lidar_tf=lidar_tf,
-            observer=observer,
             stop_requested=stop_requested,
         )
 

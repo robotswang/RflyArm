@@ -34,17 +34,12 @@ from simulation.config import (
 )
 
 
-VIZ_ENV = "RFLYARM_IL_VIZ"
+VIZ_ENV = "RFLYARM_VIZ"
 VIZ_CHOICES = ("kit", "none")
 
 
 def _resolve_visualizer() -> list[str]:
-    """Resolve the requested visualizer.
-
-    An inherited value is intentional: the fixed IL client chooses its mode
-    before launching this zero-argument simulator child.  With no inherited
-    selection, ordinary launches continue to default to Kit.
-    """
+    """Honor the parent task's visualizer choice, defaulting to Kit."""
 
     requested = os.environ.get(VIZ_ENV, "kit")
     requested = requested.strip().lower()
@@ -66,10 +61,17 @@ def _configure_visualizer_from_cli(argv: list[str]) -> str:
         "--no-cameras", action="store_true", help="Skip RGB-D sensors and camera rendering setup"
     )
     parser.add_argument("--no-lidar", action="store_true", help="Skip the flight-plate RTX lidar")
+    parser.add_argument(
+        "--no-ros",
+        action="store_true",
+        help="Skip the ROS 2 bridge and RTX lidar. The platform stays locked at its initial pose.",
+    )
     args = parser.parse_args(argv)
+    if args.no_ros:
+        os.environ["RFLYARM_NO_ROS"] = "1"
     if args.no_cameras:
         os.environ["RFLYARM_ENABLE_CAMERAS"] = "0"
-    if args.no_lidar:
+    if args.no_lidar or os.environ.get("RFLYARM_NO_ROS") == "1":
         os.environ["RFLYARM_ENABLE_LIDAR"] = "0"
     mode = str(args.viz)
     os.environ[VIZ_ENV] = mode

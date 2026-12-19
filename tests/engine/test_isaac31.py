@@ -13,11 +13,10 @@ from simulation.engine.scene import simulation_config
 
 
 @pytest.mark.parametrize(
-    ("viz", "sensors", "preview", "expected_rendering"),
-    [("kit", True, False, True), ("none", False, False, False), ("none", False, True, True)],
+    ("viz", "sensors"), [("kit", True), ("none", False), ("none", True)],
 )
 def test_launch_uses_resolved_configuration_and_closes_on_error(
-    monkeypatch, viz, sensors, preview, expected_rendering
+    monkeypatch, viz, sensors
 ):
     events = []
     app = object()
@@ -29,7 +28,7 @@ def test_launch_uses_resolved_configuration_and_closes_on_error(
         assert settings is cfg
         assert options == {
             "visualizer": [viz],
-            "enable_cameras": expected_rendering,
+            "enable_cameras": sensors,
             "device": "cuda:0",
             "kit_args": camera_args,
         }
@@ -57,7 +56,6 @@ def test_launch_uses_resolved_configuration_and_closes_on_error(
     monkeypatch.setitem(sys.modules, "isaaclab.app", SimpleNamespace(launch_simulation=launch_simulation))
     monkeypatch.setitem(sys.modules, "isaaclab.sim", SimpleNamespace(SimulationContext=simulation_context))
     monkeypatch.setattr("simulation.engine.scene.simulation_config", lambda device: cfg)
-    monkeypatch.setenv("RFLYARM_AGENT_PREVIEW", "preview.jpg" if preview else "")
     with pytest.raises(RuntimeError, match="failed scene"):
         run_kit(runtime, visualizer=[viz], device="cuda:0", enable_cameras=sensors, kit_args=camera_args)
     assert events == ["launch", "context", "run", "close"]

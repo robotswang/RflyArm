@@ -1,4 +1,4 @@
-# Physical and publication clocks are part of the existing ROS and IL contract.
+# Physics and ROS publication rates use a shared simulation clock.
 device: cuda:0
 cameras: true
 lidar: true
