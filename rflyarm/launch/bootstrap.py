@@ -10,8 +10,6 @@ from rflyarm.core.assets import REPO_ROOT
 
 WINDOWS = sys.platform == "win32"
 ISAAC_MARKER = "RFLYARM_ISAACLAB_BOOTSTRAPPED"
-ROS_SETUP = Path("/opt/ros/humble/setup.bash")
-ROS_PYTHON = Path("/usr/bin/python3")
 
 
 def isaac_paths():
@@ -75,7 +73,8 @@ def isaac_environment(*, ros=False):
         if not lib.is_dir():
             raise FileNotFoundError(f"Missing Isaac Sim ROS 2 Humble libraries: {lib}")
         environment.update(
-            ROS_DISTRO="humble", RMW_IMPLEMENTATION="rmw_fastrtps_cpp", LD_LIBRARY_PATH=str(lib)
+            ROS_DISTRO="humble", RMW_IMPLEMENTATION="rmw_fastrtps_cpp",
+            AMENT_PREFIX_PATH=str(lib.parent), LD_LIBRARY_PATH=str(lib)
         )
     return environment
 
@@ -118,27 +117,36 @@ def bootstrap_isaac(script):
 
 
 def bootstrap_ros(script, marker, args=()):
+    """Run clients in the same Python ABI and bundled ROS distribution as Kit."""
     if os.environ.get(marker) == "1":
-        if WINDOWS:
-            _load_windows_ros()
+        from simulation.ros.bootstrap import ensure_isaac_ros_python_path
+
+        ensure_isaac_ros_python_path()
         return
-    if WINDOWS:
-        environment = isaac_environment(ros=True)
-        environment[marker] = "1"
-        argv = [str(isaac_paths()[0]), str(Path(script).resolve()), *args]
-        raise SystemExit(launch_process(argv, environment))
-    if not ROS_SETUP.is_file():
-        raise FileNotFoundError(f"Missing environment setup: {ROS_SETUP}")
-    environment = _clean_environment()
+    environment = isaac_environment(ros=True)
     environment[marker] = "1"
-    command = [
-        "/usr/bin/bash",
-        "-c",
-        'set -e; source "$1"; shift; exec "$@"',
-        Path(script).name,
-        str(ROS_SETUP),
-        str(ROS_PYTHON),
-        str(Path(script).resolve()),
-        *args,
-    ]
-    os.execve(command[0], command, environment)
+    argv = [str(isaac_paths()[0]), str(Path(script).resolve()), *args]
+    raise SystemExit(launch_process(argv, environment))
+
+
+def bootstrap_offline(script):
+    """Use the lab venv if installed, without requiring Kit or ROS."""
+    python, _ = isaac_paths()
+    # POSIX venv/bin/python and the system interpreter can be the same symlink target.
+    if python.is_file() and Path(sys.prefix).resolve() != python.parents[1].resolve():
+        argv = [str(python), str(Path(script).resolve()), *sys.argv[1:]]
+        env = isaac_environment()
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        raise SystemExit(launch_process(argv, env))
+
+
+def local_ros_domain(domain):
+    """Configure discovery for a new private simulator/client pair."""
+    os.environ.update(ROS_DOMAIN_ID=str(domain), RMW_IMPLEMENTATION="rmw_fastrtps_cpp")
+    os.environ.pop("ROS_STATIC_PEERS", None)
+    if WINDOWS:
+        os.environ.pop("ROS_LOCALHOST_ONLY", None)
+        os.environ["ROS_AUTOMATIC_DISCOVERY_RANGE"] = "LOCALHOST"
+    else:
+        os.environ.pop("ROS_AUTOMATIC_DISCOVERY_RANGE", None)
+        os.environ["ROS_LOCALHOST_ONLY"] = "1"

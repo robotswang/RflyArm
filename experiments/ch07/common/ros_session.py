@@ -3,7 +3,6 @@
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
 import time
 
@@ -12,12 +11,12 @@ sys.path.insert(0, str(ROOT))
 
 
 def bootstrap(script):
-    """Use the project's Windows Jazzy distribution without a shell setup step."""
+    """Select the bundled ROS client before importing numerical libraries."""
     from rflyarm.launch.bootstrap import bootstrap_ros, isaac_paths
 
     python, _ = isaac_paths()
     if not python.is_file():
-        raise SystemExit(f"Missing Isaac Lab Python: {python}. Check ISAACLAB_PATH or see docs/windows.md.")
+        raise SystemExit(f"Missing Isaac Lab Python: {python}. Check ISAACLAB_PATH or see README.md.")
     bootstrap_ros(script, "RFLYARM_CH07_ROS", sys.argv[1:])
     # Resolve Fast DDS before SciPy can load a conflicting Windows DLL.
     import rclpy  # noqa: F401
@@ -52,8 +51,9 @@ class Session:
 
         self.ros, self.string = rclpy, String
         if not self.attach:
-            os.environ["ROS_DOMAIN_ID"] = str(30 + int.from_bytes(os.urandom(2)) % 65)
-            os.environ["ROS_AUTOMATIC_DISCOVERY_RANGE"] = "LOCALHOST"
+            from rflyarm.launch.bootstrap import local_ros_domain
+
+            local_ros_domain(30 + int.from_bytes(os.urandom(2)) % 65)
         rclpy.init(args=[])
         try:
             from rclpy.executors import SingleThreadedExecutor
@@ -108,10 +108,9 @@ class Session:
                 env["RFLYARM_CH07_VIEW"] = json.dumps(self.view, allow_nan=False)
             elif self.arm_position is not None:
                 env["RFLYARM_CH07_ARM_POSITION"] = json.dumps(self.arm_position)
-        self.child = subprocess.Popen(
-            args, cwd=ROOT, env=env,
-            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
-        )
+        from rflyarm.launch.process import start_group
+
+        self.child = start_group(args, cwd=ROOT, env=env)
 
     def __exit__(self, *_):
         from rflyarm.launch.process import stop_simulator

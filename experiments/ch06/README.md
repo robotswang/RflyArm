@@ -1,10 +1,12 @@
 # 第 6 章　操作感知技术
 
-在 RflyArm 项目根目录打开 PowerShell，直接运行实验。程序自动使用项目的 Isaac Lab Python 环境，依赖 NumPy、OpenCV（含 ArUco）、Matplotlib 和 PyYAML。实验 1 读取仿真样本，实验 2 默认打开 Isaac Sim 窗口并使用 ROS 2。两者结束时均打开可视化报告，通过 SSH 运行时可追加 `--headless`。
+在 Ubuntu 或 Windows 上，按[项目说明](../../README.md)配置环境后，从 RflyArm 仓库根目录运行下列命令。如系统仅提供 `python3`，请用它替换命令中的 `python`。
+
+需要 NumPy、OpenCV（含 ArUco）、Matplotlib 和 PyYAML。实验 1 离线读取仿真样本，实验 2 自动启动 Isaac Sim 并通过 ROS 2 进行接触实验。在图形桌面运行时，每项实验结束后自动打开报告。无桌面或批量运行时，在对应命令末尾加 `--headless`，只保存结果，不打开仿真窗口和浏览器。
 
 ## 实验 1　目标位姿估计与可供性识别
 
-```powershell
+```sh
 python experiments/ch06/exp01_pose_affordance/run.py
 ```
 
@@ -23,7 +25,7 @@ python experiments/ch06/exp01_pose_affordance/run.py
 
 ## 实验 2　接触力与滑移检测
 
-```powershell
+```sh
 python experiments/ch06/exp02_contact_slip/run.py
 ```
 
@@ -31,7 +33,7 @@ python experiments/ch06/exp02_contact_slip/run.py
 
 ### 实时接触与调整
 
-默认启动一轮锚定换灯，位置和阶段复用第 7 章控制流程。通过 `/sim/config` 在重置时令摩擦倍率为 0.1，制造低摩擦夹持工况。可追加 `--friction-scale 1` 复核名义工况，或使用 `--attach` 接入专用标准仿真，后者会重置该场景。摩擦倍率只能在重置时更换。
+默认启动一轮锚定换灯，位置和阶段复用第 7 章控制流程。通过 `/sim/config` 在重置时令摩擦倍率为 0.1，制造低摩擦夹持工况。可追加 `--friction-scale 1` 复核名义工况，或使用 `--attach` 接入专用标准仿真，后者会重置该场景，且与 `--headless` 互斥。摩擦倍率只能在重置时更换。
 
 - 通过 `/gripper/cmd_position` 夹持，用 `/contact/states` 检查夹爪与灯泡的接触。连续三个采样点受力均达 5 N 方可旋拧。超出 250 N 或开始旋拧前夹持不足则下发释放指令。
 - 旋拧中每 40 ms 读取法向力之和、最大切向滑速和 `/gripper/wrench` 腕力矩模长相对预转段中位数的绝对残差。三者分别达到 5 N、2 mm/s、0.04 N·m 且持续 40 ms，则通过 `/arm/cmd_ee_pos` 将旋拧目标增量缩至原幅度的 55%，再查 `/arm/ee_pos` 和 `/task/states` 的实测角度。夹爪已收到全闭指令，不再虚拟增力。

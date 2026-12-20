@@ -27,6 +27,8 @@ def write_table(path, rows, fields):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--headless", action="store_true",
+                        help="For batch runs. This analysis always runs without a window.")
     parser.add_argument("--input", type=Path, nargs="+", help="One or more measured trial CSVs")
     parser.add_argument("--config", type=Path, default=HERE / "config.yaml")
     parser.add_argument("--output", type=Path, default=HERE / "outputs")
@@ -72,11 +74,7 @@ def main():
 
 if __name__ == "__main__":
     sys.path.insert(0, str(CHAPTER.parents[1]))
-    from rflyarm.launch.bootstrap import isaac_environment, isaac_paths, launch_process
+    from rflyarm.launch.bootstrap import bootstrap_offline
 
-    # Reuse the project's Python if available, without loading the ROS bridge.
-    python, _ = isaac_paths()
-    if python.is_file() and Path(sys.executable).resolve() != python.resolve():
-        argv = [str(python), str(HERE / "run.py"), *sys.argv[1:]]
-        raise SystemExit(launch_process(argv, isaac_environment(ros=False)))
+    bootstrap_offline(__file__)
     main()

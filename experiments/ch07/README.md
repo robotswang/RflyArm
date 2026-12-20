@@ -12,20 +12,20 @@
 
 每个实验目录中的 `.gitignore` 负责忽略本实验的 `outputs/`、日志和临时文件。
 
-## 在 Windows 上运行
+## 在 Ubuntu 和 Windows 上运行
 
-在仓库根目录（`C:\dev\RflyArm`）打开 PowerShell，复制对应实验下的命令。先用 `python --version` 确认终端能运行 Python。若打开了 Microsoft Store，请先将已安装的 Python 加入用户 PATH，重新打开终端。
+在 Ubuntu 终端或 Windows PowerShell 中进入 RflyArm 仓库根目录，两端使用相同的实验命令。若系统仅提供 `python3`，请用它替换命令中的 `python`。
 
-- 脚本自动使用同级目录 `..\IsaacLab` 下的虚拟环境，无需手动激活。安装在其他位置时，用 `ISAACLAB_PATH` 指定 Isaac Lab 根目录，详见 [Windows 环境配置](../../docs/windows.md)。
-- 实验 1、2 自动加载 ROS 2 Jazzy。实验 3 离线运行，不启动仿真或 ROS 2。未安装 Isaac Lab 时，实验 3 可直接使用装有 SciPy、PyYAML 和 Matplotlib 的当前 Python 环境。
-- **实验 1、2 默认打开 Isaac Sim 三维窗口。** 在 5080 主机的 Windows 桌面（本机或 ToDesk）打开 PowerShell，直接运行对应命令即可。实验会自动启动标准场景，使用独立的本机 ROS 域，结束后关闭本次启动的窗口。实验 1 的视角覆盖起飞与对准区域，实验 2 的视角对准天花板附近的机械臂和灯泡。两个实验默认关闭相机和雷达传感器，仍保留三维视图。
-- 通过 SSH 运行或不需要窗口时，在实验 1、2 的命令末尾追加 `--headless`。SSH 会话不会将三维窗口显示到 Windows 桌面。
-- 如需保留窗口，先在桌面运行 `python experiments/ch07/common/viewer.py`，再在同一 ROS 域的另一终端给实验命令追加 `--attach`。这会**重置当前仿真**，只应连接专用于本实验的标准场景。实验沿用已有的显示模式，结束后场景保持暂停。向 `/sim/command` 发送 `{"action":"resume"}` 可继续。`--attach` 与 `--headless` 不能同时使用。
+- **环境配置**。按[项目说明](../../README.md)准备 Isaac Lab、Isaac Sim 和 ROS 2。默认使用仓库同级的 `../IsaacLab`，如安装在其他位置，请用 `ISAACLAB_PATH` 指定 Isaac Lab 根目录。实验依赖 NumPy、SciPy、PyYAML 和 Matplotlib。
+- **自动运行**。实验 1、2 自动启动标准场景，使用独立的本机 ROS 2 域，结束后关闭本次启动的场景。无桌面或批量运行时，在命令末尾加 `--headless`，仍会保存数据和报告。
+- **桌面观察**。实验 1、2 默认显示 Isaac Sim 三维窗口。实验 1 的视角覆盖起飞与对准区域，实验 2 的视角对准天花板附近的机械臂和灯泡。两个实验默认关闭相机和雷达传感器，仍保留三维视图。
+- **离线统计**。实验 3 无需仿真或 ROS 2，直接保存报告。为方便批量调用，也接受 `--headless`，不支持 `--attach`。未安装 Isaac Lab 时，可用装有上述依赖的当前 Python 环境运行。
+- **复用场景**。如需保留窗口，先在桌面运行 `python experiments/ch07/common/viewer.py`，再在同一 ROS 域的另一终端给实验 1 或 2 的命令追加 `--attach`。这会**重置当前仿真**，只应连接专用于本实验的标准场景。实验沿用已有的显示模式，结束后场景保持暂停。向 `/sim/command` 发送 `{"action":"resume"}` 可继续。`--attach` 与 `--headless` 不能同时使用。
 - 实验 1、2 默认每组使用 3 个种子，分别运行 24 次和 6 次试验。可追加 `--trials N --seed S` 调整次数和起始种子。快速检查时可将 `N` 设为 1。少量试验只能描述本批结果。
 
 ## 查看报告
 
-每个实验结束后，双击该实验目录下的 `outputs/report.html`。报告包含本次配置、关键指标、结果分析和内嵌图表，可单独复制到其他电脑离线打开。CSV 和 PNG 仍保存在同一目录。
+实验结束后，用浏览器打开该实验目录下的 `outputs/report.html`。报告包含本次配置、关键指标、结果分析和内嵌图表，可单独复制到其他电脑离线打开。CSV 和 PNG 仍保存在同一目录。
 
 实验 2 的侧风报告单独保存在 `outputs/wind_y_3/report.html`（风速为 3 m/s 时）。实验 3 读取已有试验记录，若指定 `--output`，报告随统计文件写入指定目录。没有仿真记录时仅展示教学示例。
 
@@ -33,7 +33,7 @@
 
 ## 实验 1　统一初始条件下的控制变量对比
 
-```powershell
+```sh
 python experiments/ch07/exp01_control_variables/run.py
 ```
 
@@ -57,7 +57,7 @@ python experiments/ch07/exp01_control_variables/run.py
 
 ## 实验 2　锚定与悬停模式的策略对比
 
-```powershell
+```sh
 python experiments/ch07/exp02_anchor_vs_hover/run.py
 ```
 
@@ -73,7 +73,7 @@ python experiments/ch07/exp02_anchor_vs_hover/run.py
 
 ## 实验 3　成功率置信区间与合取准入门
 
-```powershell
+```sh
 python experiments/ch07/exp03_acceptance_gate/run.py
 ```
 

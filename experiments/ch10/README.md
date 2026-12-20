@@ -2,17 +2,19 @@
 
 两个实验先用局部模型训练对准与旋松策略，冻结参数后在独立场景上比较。每项实验都有两组结果。Isaac Sim 通过 ROS 2 实测飞行器在灯座下方的对准过程，局部模型评估夹爪对准及单次旋松。
 
-## 在 Windows 上运行
+## 在 Ubuntu 和 Windows 上运行
 
-在仓库根目录（`C:\dev\RflyArm`）打开 PowerShell。沿用 [Windows 环境](../../docs/windows.md)，使用 NumPy、SciPy、Matplotlib 和 PyYAML。脚本自动选择 Isaac Lab 的 Python 环境并加载 ROS 2 Jazzy，默认启动 Isaac Sim 三维窗口，运行后打开浏览器查看报告。SSH 下追加 `--headless`。
+在 Ubuntu 或 Windows 上，按[项目说明](../../README.md)配置环境后，从 RflyArm 仓库根目录运行下列命令。如系统仅提供 `python3`，请用它替换命令中的 `python`。
 
-若需接入已运行的标准场景，追加 `--attach`。这会重置该场景，请仅使用专用实例。
+需要 NumPy、SciPy、Matplotlib 和 PyYAML。脚本自动启动 Isaac Sim 并通过 ROS 2 运行实验。桌面模式下显示三维窗口，结束后打开报告。无桌面或批量运行时，在命令末尾加 `--headless`，仍会保存报告。
+
+使用 `--attach` 可接入已有的专用标准场景。脚本会重置该场景，结束时保持暂停。`--attach` 与 `--headless` 互斥。
 
 每个实验有独立的 `config.yaml` 与 `outputs/`。结果包括 `report.html`、PNG、逐次记录 `trials.csv`、训练样本 `*_train.csv`、策略权重 `*.npz` 与运行配置 `config.json`。`acceptance.csv` 保存本轮验收清单，`acceptance_sha256` 标识有序场景参数。比较不同策略前应确认清单一致。重复运行会覆盖同名输出，修改配置前可另存结果。
 
 ## 实验 1　泛化能力的受控变化测试
 
-```powershell
+```sh
 python experiments/ch10/exp01_controlled_shift/run.py
 ```
 
@@ -34,7 +36,7 @@ python experiments/ch10/exp01_controlled_shift/run.py
 
 ## 实验 2　域随机化训练与跨场景迁移
 
-```powershell
+```sh
 python experiments/ch10/exp02_domain_randomization/run.py
 ```
 

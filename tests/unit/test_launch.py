@@ -154,12 +154,13 @@ def test_windows_child_exit_and_signal_restoration(monkeypatch):
     ]
 
 
-def test_windows_public_commands(monkeypatch):
+@pytest.mark.parametrize("windows", [True, False])
+def test_public_commands(monkeypatch, windows):
     from rflyarm.launch import cli
 
-    monkeypatch.setattr(cli, "WINDOWS", True)
+    monkeypatch.setattr(cli, "WINDOWS", windows)
     public = parser()._subparsers._group_actions[0].choices
-    assert set(public) == {"sim", "task", "doctor", "test", "probe", "check-flight"}
+    assert set(public) == {"sim", "task", "doctor", "test", "probe", "check-flight", "experiment"}
 
 
 @pytest.mark.parametrize("tool", ["test", "probe", "check-flight"])
@@ -169,5 +170,5 @@ def test_ros_tools_share_the_project_environment(monkeypatch, tool):
     monkeypatch.setattr(cli, "WINDOWS", True)
     args, rest = parser().parse_known_args([tool])
     argv, cwd, env = command(args, rest)
-    assert argv == [str(cli.isaac_paths()[0]), "-m", "rflyarm.launch.windows_ros", tool]
+    assert argv == [str(cli.isaac_paths()[0]), "-m", "rflyarm.launch.ros_tools", tool]
     assert cwd == REPO_ROOT and env == {}

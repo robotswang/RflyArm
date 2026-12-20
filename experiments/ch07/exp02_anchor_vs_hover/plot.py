@@ -4,6 +4,11 @@ import csv
 import json
 from pathlib import Path
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from rflyarm.experiment import plot_fonts
+
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -24,7 +29,7 @@ def render(out):
     seeds = sorted({int(row["seed"]) for row in trials})
     groups = [("anchor", "锚定", "#086C80"), ("hover", "悬停", "#CE5823")]
     plt.rcParams.update({
-        "font.family": ["Microsoft YaHei", "DejaVu Sans"],
+        "font.family": plot_fonts(),
         "axes.unicode_minus": False, "axes.titleweight": "bold",
         "axes.labelcolor": "#32465B", "text.color": "#192F48",
         "axes.edgecolor": "#A1AFBB", "axes.spines.right": False,

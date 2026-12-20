@@ -1,10 +1,12 @@
 # 第 1 章　空中具身智能概论
 
-进入 RflyArm 根目录，在 PowerShell 中分别运行实验。脚本自动选择 Isaac Lab 的 Python 环境。运行后默认打开各自的 `outputs/report.html`。使用 SSH 时在命令末尾追加 `--headless`，可关闭窗口和报告自动打开。
+在 Ubuntu 或 Windows 上，按[项目说明](../../README.md)配置环境后，从 RflyArm 仓库根目录运行下列命令。如系统仅提供 `python3`，请用它替换命令中的 `python`。
+
+需要 NumPy、Matplotlib 和 PyYAML。实验 1 离线分析记录，实验 2 自动启动 Isaac Sim 并通过 ROS 2 采集数据。在图形桌面运行时，每项实验结束后自动打开报告。无桌面或批量运行时，在对应命令末尾加 `--headless`，只保存结果，不打开仿真窗口和浏览器。
 
 ## 实验 1　空中具身任务的判定
 
-```powershell
+```sh
 python experiments/ch01/exp01_task_criteria/run.py
 ```
 
@@ -18,11 +20,11 @@ python experiments/ch01/exp01_task_criteria/run.py
 
 ## 实验 2　同一平台在两类任务下的闭环差异
 
-```powershell
+```sh
 python experiments/ch01/exp02_feedback_loop/run.py
 ```
 
-默认打开 Isaac Sim。沿用第 7 章的标准场景、独立 ROS 2 域和步进通信。两个任务从相同锚定位姿开始。信息采集阶段由 `/ground_truth/objects` 与 `/drone/pose` 计算灯座距离，作为理想观测，不使用真实相机图像。操作阶段通过 `/arm/cmd_ee_pos` 和 `/gripper/cmd_position` 执行对准、夹紧和单次旋拧。根据 `/contact/states` 的夹爪法向力决定继续或释放。仅检查局部操作，不宣称完成整灯更换。使用 `--attach` 会重置已有专用场景，请勿与 `--headless` 同用。
+沿用第 7 章的标准场景、独立 ROS 2 域和步进通信。两个任务从相同锚定位姿开始。信息采集阶段由 `/ground_truth/objects` 与 `/drone/pose` 计算灯座距离，作为理想观测，不使用真实相机图像。操作阶段通过 `/arm/cmd_ee_pos` 和 `/gripper/cmd_position` 执行对准、夹紧和单次旋拧。根据 `/contact/states` 的夹爪法向力决定继续或释放。仅检查局部操作，不宣称完成整灯更换。使用 `--attach` 会重置已有专用场景，请勿与 `--headless` 同用。
 
 查看 `inspection.csv` 以及 `contact.csv` 的 `next_action`。可追加 `--contact-n 180` 观察未确认接触时的退出分支。力为采样时的法向力之和，腕力矩为含重力、惯性影响的模长，滑移速度无有效观测时留空。记录还可供第 6 章实验 2 回放。当前输出不会保存以前的批次，需保留时请先另存。
 

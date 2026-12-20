@@ -1,12 +1,14 @@
 # 第 5 章　预备阶段控制技术
 
-按 [Windows 环境配置](../../docs/windows.md) 准备 Isaac Sim、Isaac Lab 和 ROS 2。在 RflyArm 根目录的 PowerShell 中分别执行下列命令。脚本自动选择环境，默认启动可视化仿真，完成后打开独立的 `outputs/report.html`。同目录还会更新 CSV、图表和配置快照。
+在 Ubuntu 或 Windows 上，按[项目说明](../../README.md)配置环境后，从 RflyArm 仓库根目录运行下列命令。如系统仅提供 `python3`，请用它替换命令中的 `python`。
 
-通过 SSH 运行可加 `--headless`。如已启动供实验独占的标准场景，可改用 `--attach`，脚本将重置并单步控制该场景，退出时保持暂停。两项实验都使用 [第 7 章通信脚本](../ch07/common/ros_session.py)，通过 `/drone/cmd_vel` 下发世界系速度，每次步进后重新读取机体位姿、速度与六桨推力。
+需要 NumPy、SciPy、OpenCV、Matplotlib 和 PyYAML。脚本自动启动 Isaac Sim 并通过 ROS 2 运行实验。桌面模式下显示三维窗口，结束后打开报告。无桌面或批量运行时，在命令末尾加 `--headless`，仍会保存报告。每个实验的 `outputs/` 中包含 `report.html`、CSV、图表和配置快照。
+
+使用 `--attach` 可接入已有的专用标准场景。脚本会重置该场景，结束时保持暂停。`--attach` 与 `--headless` 互斥。两项实验都使用 [第 7 章通信脚本](../ch07/common/ros_session.py)，通过 `/drone/cmd_vel` 下发世界系速度，每次步进后重新读取机体位姿、速度与六桨推力。
 
 ## 实验 1　两种视觉伺服的对准对比
 
-```powershell
+```sh
 python experiments/ch05/exp01_visual_servo/run.py
 ```
 
@@ -18,7 +20,7 @@ python experiments/ch05/exp01_visual_servo/run.py
 
 ## 实验 2　近壁悬停与附着流程
 
-```powershell
+```sh
 python experiments/ch05/exp02_wall_attachment/run.py
 ```
 

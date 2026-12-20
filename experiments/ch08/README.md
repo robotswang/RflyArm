@@ -1,6 +1,8 @@
 # 第 8 章　面向具身智能的世界模型基础
 
-在 Windows 桌面的 PowerShell 中进入 `C:\dev\RflyArm`，运行对应命令。两个实验可独立运行，脚本自动使用 Isaac Lab 的 Python 环境，依赖 NumPy、PyYAML 和 Matplotlib。默认打开可视化报告。实验 2 还会启动 Isaac Sim 三维窗口。通过 SSH 测试时可追加 `--headless`。
+在 Ubuntu 或 Windows 上，按[项目说明](../../README.md)配置环境后，从 RflyArm 仓库根目录运行下列命令。如系统仅提供 `python3`，请用它替换命令中的 `python`。
+
+需要 NumPy、Matplotlib 和 PyYAML。实验 1 使用局部模型离线预测，实验 2 自动启动 Isaac Sim 并通过 ROS 2 执行动作。在图形桌面运行时，每项实验结束后自动打开报告。无桌面或批量运行时，在对应命令末尾加 `--headless`，只保存结果，不打开仿真窗口和浏览器。
 
 ## 模型与数据
 
@@ -10,7 +12,7 @@
 
 ## 实验 1　世界模型的多步预测与校准
 
-```powershell
+```sh
 python experiments/ch08/exp01_prediction/run.py
 ```
 
@@ -23,11 +25,11 @@ python experiments/ch08/exp01_prediction/run.py
 
 ## 实验 2　基于世界模型的动作选择
 
-```powershell
+```sh
 python experiments/ch08/exp02_action_selection/run.py
 ```
 
-脚本使用[第 7 章 ROS 2 客户端](../ch07/common/ros_session.py)启动标准仿真，也可追加 `--attach` 接入并重置独占的标准场景。锚定基座，先将夹爪移动到抓取点下方。点预测与预留校准裕度两组使用相同初态、随机种子和横向命令偏移。每轮枚举未来 3 步的 343 条候选序列，按位置、接触力和闭合变化量选出可行序列中代价最小的一条，仅执行首步。无解时张开夹爪、重新对准。
+脚本使用[第 7 章 ROS 2 客户端](../ch07/common/ros_session.py)启动标准仿真，也可追加 `--attach` 接入并重置独占的标准场景。`--attach` 与 `--headless` 互斥。锚定基座，先将夹爪移动到抓取点下方。点预测与预留校准裕度两组使用相同初态、随机种子和横向命令偏移。每轮枚举未来 3 步的 343 条候选序列，按位置、接触力和闭合变化量选出可行序列中代价最小的一条，仅执行首步。无解时张开夹爪、重新对准。
 
 - 通过 `/arm/cmd_ee_pos` 和 `/gripper/cmd_position` 控制机械臂与夹爪。模型的闭合量 0、0.6、1 分段映射到夹爪行程的 0%、94%、100%，接触起点为教学近似，可调整 `contact_fraction`。
 - 每 25 个物理步读取 `/arm/ee_pos_world`、`/contact/states` 并替换模型状态。用 `/joint_states` 核对夹爪响应。闭合位置按采样末值检查，限力按窗口内收到的最大接触力检查。横向扰动进入实际末端指令，读回的观测保持原值。

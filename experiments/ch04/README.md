@@ -1,10 +1,12 @@
 # 第 4 章　飞行阶段的感知与规划
 
-在 5080 主机的 Windows 桌面打开 PowerShell，进入 RflyArm 根目录。脚本自动选用 Isaac Lab 的 Python，依赖 NumPy、SciPy、PyYAML 和 Matplotlib。实验 1 使用已记录的 Isaac Sim 轨迹，实验 2 默认打开 Isaac Sim 窗口并运行 ROS 2 闭环，两者结束时均打开可视化报告。通过 SSH 运行时在对应命令末尾追加 `--headless`。
+在 Ubuntu 或 Windows 上，按[项目说明](../../README.md)配置环境后，从 RflyArm 仓库根目录运行下列命令。如系统仅提供 `python3`，请用它替换命令中的 `python`。
+
+需要 NumPy、SciPy、Matplotlib 和 PyYAML。实验 1 离线分析已记录的 Isaac Sim 轨迹，实验 2 自动启动 Isaac Sim 并通过 ROS 2 完成闭环测试。在图形桌面运行时，每项实验结束后自动打开报告。无桌面或批量运行时，在对应命令末尾加 `--headless`，只保存结果，不打开仿真窗口和浏览器。
 
 ## 实验 1　多传感器融合定位与失效处理
 
-```powershell
+```sh
 python experiments/ch04/exp01_sensor_fusion/run.py
 ```
 
@@ -19,7 +21,7 @@ python experiments/ch04/exp01_sensor_fusion/run.py
 
 ## 实验 2　从路径到轨迹的规划链路
 
-```powershell
+```sh
 python experiments/ch04/exp02_trajectory_planning/run.py
 ```
 

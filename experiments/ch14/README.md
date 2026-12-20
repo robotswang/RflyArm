@@ -1,6 +1,10 @@
 # 第 14 章　基于世界模型的具身操作
 
-在 5080 主机的 Windows 桌面或 ToDesk 中打开 PowerShell，进入 RflyArm 根目录。脚本自动选择项目 Isaac Lab 的 Python 和 ROS 2 环境。依赖 NumPy、Matplotlib、PyYAML 和 scikit-learn。两个实验分别运行，默认启动 Isaac Sim 三维窗口并在结束后打开报告。通过 SSH 时在命令末尾加 `--headless`。如果要复用已启动的专用标准场景，可改加 `--attach`，这会重置该场景。
+在 Ubuntu 或 Windows 上，按[项目说明](../../README.md)配置环境后，从 RflyArm 仓库根目录运行下列命令。如系统仅提供 `python3`，请用它替换命令中的 `python`。
+
+需要 NumPy、Matplotlib、PyYAML 和 scikit-learn。脚本自动启动 Isaac Sim 并通过 ROS 2 运行实验。桌面模式下显示三维窗口，结束后打开报告。无桌面或批量运行时，在命令末尾加 `--headless`，仍会保存报告。
+
+使用 `--attach` 可接入已有的专用标准场景。脚本会重置该场景，结束时保持暂停。`--attach` 与 `--headless` 互斥。
 
 本章研究灯泡夹紧后的单次旋松。训练与校准使用局部数值模型生成的轨迹，执行与评估使用 Isaac Sim 标准场景。机器人锚定在灯座下，张开夹爪接近并夹紧。实测法向力达到 `contact_n` 才开始策略对照。测量范围从确认接触到本次旋松行程结束。
 
@@ -10,7 +14,7 @@
 
 ## 实验 1　世界模型驱动的滚动优化
 
-```powershell
+```sh
 python experiments/ch14/exp01_receding_horizon/run.py
 ```
 
@@ -22,7 +26,7 @@ python experiments/ch14/exp01_receding_horizon/run.py
 
 ## 实验 2　潜在想象学习与不确定性处理
 
-```powershell
+```sh
 python experiments/ch14/exp02_latent_policy/run.py
 ```
 

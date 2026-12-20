@@ -7,7 +7,7 @@ import subprocess
 
 from rflyarm.core.assets import REPO_ROOT, URDF_PATH, WORLD_DIR
 from rflyarm.launch.bootstrap import (
-    ROS_PYTHON, ROS_SETUP, WINDOWS, isaac_environment, isaac_paths, launch_process,
+    WINDOWS, isaac_environment, isaac_paths, launch_process,
 )
 from rflyarm.launch.process import SIMULATION_LAUNCHER
 
@@ -27,8 +27,6 @@ def doctor():
     else:
         checks.update({
             "Isaac Sim ROS": sim / "exts/isaacsim.ros2.core/humble/lib/librcl.so",
-            "ROS 2 Humble": ROS_SETUP,
-            "System Python": ROS_PYTHON,
         })
     missing = 0
     for name, path in checks.items():
@@ -54,8 +52,7 @@ def doctor():
             ],
         ),
     ]
-    if WINDOWS:
-        commands.append(("ROS 2 Python", [str(lab), "-m", "rflyarm.launch.windows_ros", "check"]))
+    commands.append(("ROS 2 Python", [str(lab), "-m", "rflyarm.launch.ros_tools", "check"]))
     for name, command in commands:
         try:
             result = subprocess.run(
@@ -63,7 +60,7 @@ def doctor():
                 text=True,
                 errors="replace",
                 capture_output=True,
-                timeout=60 if WINDOWS else 25,
+                timeout=60,
                 cwd=REPO_ROOT,
                 env=(
                     isaac_environment(ros=True) if name == "ROS 2 Python"
@@ -96,17 +93,31 @@ def parser():
     task = subs.add_parser("task", help="Start a scripted simulation")
     task.add_argument("name", choices=["remove-bulb"])
     task.add_argument("--viz", choices=["kit", "none"])
-    if WINDOWS:
-        subs.add_parser("check-flight", help="Test flight with a local simulator")
-        subs.add_parser("probe", add_help=False, help="Inspect a running ROS 2 graph")
-    subs.add_parser("test", add_help=False, help="Run pytest in the ROS environment")
+    subs.add_parser("check-flight", help="Test flight with a local simulator")
+    subs.add_parser("probe", add_help=False, help="Inspect a running ROS 2 graph")
+    exp = subs.add_parser("experiment", allow_abbrev=False, help="Run one chapter experiment")
+    exp.add_argument("--list", action="store_true", dest="list_experiments")
+    exp.add_argument("chapter", nargs="?", help="e.g. ch06")
+    exp.add_argument("experiment", nargs="?", help="e.g. exp02")
+    subs.add_parser("test", add_help=False, help="Run pytest with the bundled ROS runtime")
     subs.add_parser("doctor", help="Check assets, CUDA, Isaac Lab and ROS 2")
     return root
 
 
+def experiment_scripts():
+    """Resolve only tracked-style chapter entry points below experiments/."""
+    scripts = {}
+    for script in sorted((REPO_ROOT / "experiments").glob("ch[0-9][0-9]/exp[0-9][0-9]_*/run.py")):
+        key = (script.parent.parent.name, script.parent.name.split("_", 1)[0])
+        if key in scripts:
+            raise ValueError(f"Duplicate experiment: {key}")
+        scripts[key] = script
+    return scripts
+
+
 def command(args, rest):
     """Select a child and its environment without starting any processes."""
-    python = str(isaac_paths()[0] if WINDOWS else ROS_PYTHON)
+    python = str(isaac_paths()[0])
     env = {}
     if args.cmd == "sim":
         if args.config:
@@ -119,10 +130,15 @@ def command(args, rest):
         script = REPO_ROOT / "tasks/bulb_removal/remove_bulb.py"
         if args.viz:
             env["RFLYARM_VIZ"] = args.viz
-    elif WINDOWS and args.cmd in ROS_TOOLS:
-        return [python, "-m", "rflyarm.launch.windows_ros", args.cmd, *rest], REPO_ROOT, env
-    elif args.cmd == "test":
-        return [python, "-m", "pytest", *rest], REPO_ROOT, env
+    elif args.cmd in ROS_TOOLS:
+        return [python, "-m", "rflyarm.launch.ros_tools", args.cmd, *rest], REPO_ROOT, env
+    elif args.cmd == "experiment":
+        key = (args.chapter, args.experiment)
+        script = experiment_scripts().get(key)
+        if script is None:
+            raise ValueError("Select an experiment from 'experiment --list'")
+        if not Path(python).is_file():
+            raise FileNotFoundError(f"Missing Isaac Lab Python: {python}. Check ISAACLAB_PATH.")
     else:
         raise ValueError(f"Unknown command: {args.cmd}")
     return [python, str(script), *rest], REPO_ROOT, env
@@ -131,6 +147,12 @@ def command(args, rest):
 def main():
     cli = parser()
     args, rest = cli.parse_known_args()
+    if args.cmd == "experiment" and args.list_experiments:
+        if args.chapter or args.experiment or rest:
+            cli.error("Use --list without an experiment or extra arguments")
+        for (chapter, exp), script in experiment_scripts().items():
+            print(chapter, exp, script.relative_to(REPO_ROOT).as_posix())
+        return 0
     if args.cmd == "doctor":
         if rest:
             cli.error(f"unexpected arguments: {rest}")
@@ -139,7 +161,12 @@ def main():
         cli.error(f"unexpected arguments: {rest}")
     try:
         argv, cwd, env = command(args, rest)
-        base = isaac_environment(ros=True) if WINDOWS and args.cmd in ROS_TOOLS else os.environ
+        if args.cmd in ROS_TOOLS:
+            base = isaac_environment(ros=True)
+        elif args.cmd == "experiment":
+            base = isaac_environment()
+        else:
+            base = os.environ
         os.chdir(cwd)
         return launch_process(argv, {**base, **env})
     except (ValueError, OSError) as exc:

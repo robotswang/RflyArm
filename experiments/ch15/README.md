@@ -1,10 +1,12 @@
 # 第 15 章　具身智能系统的持续学习与递归自改进
 
-在 5080 主机的 Windows 桌面进入 RflyArm 仓库根目录，单独运行下列任一命令。入口自动选择项目 Python 环境，依赖 NumPy、SciPy、Matplotlib 和 PyYAML。两个实验使用 CPU 局部接触模型，默认生成并打开可视化报告。SSH 下追加 `--headless`。无需启动 Isaac Sim、ROS 2 或真实设备。
+在 Ubuntu 或 Windows 上，从 RflyArm 仓库根目录运行下列命令。如系统仅提供 `python3`，请用它替换命令中的 `python`。
+
+需要 NumPy、SciPy、Matplotlib 和 PyYAML。两个实验均在 CPU 上运行局部接触模型，无需启动 Isaac Sim、ROS 2 或真实设备。桌面运行时自动打开报告。无桌面或批量运行时加 `--headless`，只保存报告和数据。
 
 ## 实验 1　持续学习的遗忘测量与缓解
 
-```powershell
+```sh
 python experiments/ch15/exp01_continual_learning/run.py
 ```
 
@@ -20,7 +22,7 @@ python experiments/ch15/exp01_continual_learning/run.py
 
 ## 实验 2　带安全门的递归自改进
 
-```powershell
+```sh
 python experiments/ch15/exp02_guarded_improvement/run.py
 ```
 

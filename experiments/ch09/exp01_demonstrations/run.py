@@ -31,7 +31,8 @@ def main():
     if args.record is not None:
         if args.headless or args.record < 1:
             parser.error("--record requires an interactive desktop and a positive N")
-        from common.manual import keyboard
+        from common.manual import keyboard, require_terminal
+        require_terminal()
         c["demos"] = args.record
         out = out / datetime.now().strftime("human_%Y%m%d_%H%M%S_%f")
         mode = "Isaac Sim 真人键盘"

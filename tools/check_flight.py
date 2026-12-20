@@ -1,15 +1,14 @@
 """Run a headless simulator on a private localhost graph, test takeoff and braking."""
 
 import json
-import os
 from pathlib import Path
-import subprocess
 import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from rflyarm.launch.process import stop_simulator
+from rflyarm.launch.bootstrap import local_ros_domain
+from rflyarm.launch.process import start_group, stop_simulator
 from simulation.ros.contract import DEFAULT_PUBLISH_CONFIG, FRAMES, TOPICS
 
 
@@ -29,13 +28,7 @@ def command_endpoints_ready(node):
 
 def main():
     # Allocate a separate local domain. Refuse to drive any pre-existing node.
-    os.environ.update(ROS_DOMAIN_ID="168", RMW_IMPLEMENTATION="rmw_fastrtps_cpp")
-    if sys.platform == "win32":
-        os.environ.pop("ROS_LOCALHOST_ONLY", None)
-        os.environ.pop("ROS_STATIC_PEERS", None)
-        os.environ["ROS_AUTOMATIC_DISCOVERY_RANGE"] = "LOCALHOST"
-    else:
-        os.environ["ROS_LOCALHOST_ONLY"] = "1"
+    local_ros_domain(168)
     import rclpy
     from geometry_msgs.msg import PoseStamped, TwistStamped
     from std_msgs.msg import String
@@ -47,10 +40,8 @@ def main():
         time.sleep(1)
         if node.get_node_names() != [node.get_name()]:
             raise RuntimeError("Test domain is already in use")
-        sim = subprocess.Popen(
+        sim = start_group(
             [sys.executable, str(ROOT / "run.py"), "sim", "--viz", "none", "--no-cameras", "--no-lidar"],
-            start_new_session=sys.platform != "win32",
-            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0,
         )
         state = {}
         modes = set()

@@ -164,7 +164,11 @@ class Slave:
 def manual_display(cfg, title, step):
     """step(k, master_vector, event) returns the state that may be displayed."""
     import tkinter as tk
+    from tkinter import font
+    from rflyarm.experiment import chinese_font
+
     win = tk.Tk()
+    family = chinese_font(font.families(win), font.nametofont("TkDefaultFont").actual("family"))
     win.title(title)
     win.resizable(False,False)
     canvas = tk.Canvas(win,width=816,height=490,bg="#f5f9fb",highlightthickness=0)
@@ -195,7 +199,7 @@ def manual_display(cfg, title, step):
     win.bind("<FocusOut>",loss)
     canvas.focus_set()
     def write(x,y,s,size=12,color="#264459"):
-        canvas.create_text(x,y,text=s,font=("Microsoft YaHei",size),fill=color,anchor="w")
+        canvas.create_text(x,y,text=s,font=(family,size),fill=color,anchor="w")
     def tick(k):
         nonlocal timer
         canvas.delete("all")

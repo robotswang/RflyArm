@@ -1,10 +1,16 @@
 # 第 16 章　遥操作与交互自动化
 
-在 Windows 桌面的 PowerShell 中进入 RflyArm 仓库根目录。每个实验可独立运行，脚本会选择项目的 Isaac Lab Python 环境。使用 NumPy、Matplotlib、PyYAML，键盘操作另需 Tk。默认打开 Isaac Sim 三维场景，自动加载 ROS 2 Jazzy，逐组重置仿真并在结束时打开报告。通过 SSH 验证时在命令末尾追加 `--headless`。如有单独启动的标准仿真实例，可改用 `--attach`，会暂停、重置并保留该实例。
+在 Ubuntu 或 Windows 上，按[项目说明](../../README.md)配置环境后，从 RflyArm 仓库根目录运行下列命令。如系统仅提供 `python3`，请用它替换命令中的 `python`。
+
+需要 NumPy、Matplotlib 和 PyYAML。
+
+- **自动实验**。默认启动 Isaac Sim，通过 ROS 2 逐组重置场景并执行预设动作。桌面运行时显示三维窗口，结束后自动打开报告。无桌面或批量运行时加 `--headless`，只保存结果。
+- **桌面键盘操作**。追加 `--manual`，需要图形桌面和支持 Tk 的 Python 环境。此选项与 `--headless` 互斥。
+- **复用场景**。使用 `--attach` 可接入已有的专用标准场景。脚本会重置该场景，结束时保持暂停。`--attach` 与 `--headless` 互斥。
 
 ## 实验 1　遥操作主从映射与通信滞后
 
-```powershell
+```sh
 python experiments/ch16/exp01_mapping_delay/run.py
 ```
 
@@ -16,7 +22,7 @@ python experiments/ch16/exp01_mapping_delay/run.py
 
 ## 实验 2　共享自主与虚拟夹具
 
-```powershell
+```sh
 python experiments/ch16/exp02_shared_fixture/run.py
 ```
 

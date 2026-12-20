@@ -10,25 +10,18 @@ from rflyarm.core.assets import REPO_ROOT as PROJECT_ROOT
 SIMULATION_LAUNCHER = PROJECT_ROOT / "simulation" / "run_simulation.py"
 
 
-def start_simulator() -> subprocess.Popen:
-    """Start the fixed public launcher without obsolete command-line flags."""
+def start_group(argv, **options):
+    """Start only the processes owned by this caller in a new process group."""
+    if sys.platform == "win32":
+        return subprocess.Popen(argv, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP, **options)
+    return subprocess.Popen(argv, start_new_session=True, **options)
 
-    windows = sys.platform == "win32"
-    if not SIMULATION_LAUNCHER.is_file() or (
-        not windows and not os.access(SIMULATION_LAUNCHER, os.X_OK)
-    ):
+
+def start_simulator() -> subprocess.Popen:
+    """Launch via Python so unpacked sources need no POSIX execute bit."""
+    if not SIMULATION_LAUNCHER.is_file():
         raise FileNotFoundError(f"Simulation launcher not found: {SIMULATION_LAUNCHER}")
-    if windows:
-        return subprocess.Popen(
-            [sys.executable, str(SIMULATION_LAUNCHER)],
-            cwd=PROJECT_ROOT,
-            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
-        )
-    return subprocess.Popen(
-        [str(SIMULATION_LAUNCHER)],
-        cwd=PROJECT_ROOT,
-        start_new_session=True,
-    )
+    return start_group([sys.executable, str(SIMULATION_LAUNCHER)], cwd=PROJECT_ROOT)
 
 
 def _stop_windows(simulator: subprocess.Popen) -> None:

@@ -84,7 +84,8 @@ def main():
     groups = tasks(cfg, inspection, contact)
     source = "实验 1.2 输出" if use_recent else "随附的 1.2 样本"
     sources = [source, "弹簧开关模型", "指定接触记录" if args.contact else source]
-    cfg.update(inspection=str(inspection), contact=str(contact))
+    cfg.update(inspection=inspection.relative_to(HERE.parent).as_posix(),
+               contact=str(args.contact) if args.contact else contact.relative_to(HERE.parent).as_posix())
     out = HERE / "outputs"
     summary, records = [], []
     fig, axes = plt.subplots(1, 3, figsize=(12.8, 4.2), layout="constrained")

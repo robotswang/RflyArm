@@ -1,12 +1,14 @@
 # 第 12 章　具身操作经典方法
 
-在 Windows 桌面的 PowerShell 中进入 `C:\dev\RflyArm`。每条命令独立训练策略，默认打开 Isaac Sim 三维窗口，通过 ROS 2 控制锚定机械臂。运行结束后自动打开该实验的 `outputs/report.html`。无需手动设置 PATH 或预先启动仿真。
+在 Ubuntu 或 Windows 上，按[项目说明](../../README.md)配置环境后，从 RflyArm 仓库根目录运行下列命令。如系统仅提供 `python3`，请用它替换命令中的 `python`。
 
-脚本使用 Isaac Lab 的 Python 环境和 ROS 2 Jazzy，依赖 PyTorch、NumPy、Matplotlib 与 PyYAML，详见 [Windows 环境配置](../../docs/windows.md)。通过 SSH 运行可追加 `--headless`，仅关闭窗口和报告自动打开。若已启动独占的标准场景，可用 `--attach` 连接，实验会重置该场景。这两个选项互斥。
+需要 PyTorch、NumPy、Matplotlib 和 PyYAML。每项实验独立训练策略，再通过 ROS 2 控制锚定机械臂。
+
+脚本自动启动 Isaac Sim。桌面模式下显示三维窗口，结束后打开 `outputs/report.html`。无桌面或批量运行时加 `--headless`，仍会保存结果。使用 `--attach` 可接入已有的专用标准场景。脚本会重置该场景，结束时保持暂停。`--attach` 与 `--headless` 互斥。
 
 ## 实验 1　自回归与扩散策略的对比
 
-```powershell
+```sh
 python experiments/ch12/exp01_autoregressive_vs_diffusion/run.py
 ```
 
@@ -20,7 +22,7 @@ python experiments/ch12/exp01_autoregressive_vs_diffusion/run.py
 
 ## 实验 2　动作分块与安全过滤的闭环
 
-```powershell
+```sh
 python experiments/ch12/exp02_action_chunks/run.py
 ```
 

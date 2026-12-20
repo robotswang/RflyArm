@@ -1,10 +1,10 @@
 # 第 9 章　人类示教数据的采集与解析
 
-在 5080 主机的 Windows 桌面或 ToDesk 打开 PowerShell，进入 RflyArm 根目录。两条命令自动选择 Isaac Lab 的 Python 环境。实验 1 默认打开 Isaac Sim 三维窗口，通过 ROS 2 控制机械臂和夹爪，实验 2 直接分析仿真记录。两者都会生成独立的 `outputs/report.html` 并打开。使用 SSH 时在对应命令末尾添加 `--headless`。
+在 Windows 或 Ubuntu 终端进入 RflyArm 根目录。Ubuntu 上如只有 python3，请将 python 替换为 python3。两条命令自动选择 Isaac Lab 的 Python 环境。实验 1 默认打开 Isaac Sim 三维窗口，通过 ROS 2 控制机械臂和夹爪，实验 2 直接分析仿真记录。两者都会生成独立的 `outputs/report.html` 并打开。使用 SSH 时在对应命令末尾添加 `--headless`。
 
 ## 实验 1　示教数据的采集与阶段解析
 
-```powershell
+```sh
 python experiments/ch09/exp01_demonstrations/run.py
 ```
 
@@ -12,13 +12,13 @@ python experiments/ch09/exp01_demonstrations/run.py
 
 - 通过 `/arm/cmd_ee_pos`、`/gripper/cmd_position` 控制靠近、夹持和旋拧。根据 `/arm/ee_pos` 判断对准与工作高度，读取 `/contact/states` 中夹爪与灯泡间的法向力。末三帧均不低于 15 N 才允许旋拧，超过 250 N 则释放并停止。
 - 标准场景中的灯泡初始已锁紧。先旋松，再回拧。以 `/task/states` 的旋合角减去此前最小旋合角，得到回拧角。回拧达到 25° 且仍满足接触条件时，标记教学中的“旋紧”节点。最终是否锁紧还需看 `summary.csv` 中的 `final_state` 是否为 `LOCKED`。本实验只演示这段操作。
-- 若要真人示教，在命令末尾追加 `--record 2`，用当前 PowerShell 窗口按提示分段遥控。A 对准，W 靠近并预转腕，C 夹持，L 旋松，T 回拧。空格使当前操作延时 0.3 秒仿真时间，Esc 取消。等待按键时不推进物理时间，记录不能用于估算人的反应时长。该模式需桌面和交互式控制台，与 `--headless` 互斥。真人数据的来源为 `isaac_keyboard`，独立保存在 `outputs/human_时间戳/`。
+- 若要真人示教，在命令末尾追加 `--record 2`，在 Windows 或 Ubuntu 的前台交互式终端中按提示分段遥控。按键无需回车，等待输入时不回显。A 对准，W 靠近并预转腕，C 夹持，L 旋松，T 回拧。空格使当前操作延时 0.3 秒仿真时间，Esc 取消。等待按键时不推进物理时间，记录不能用于估算人的反应时长。该模式需图形桌面，不能重定向标准输入或与 `--headless` 同用。真人数据的来源为 `isaac_keyboard`，独立保存在 `outputs/human_时间戳/`。
 
 在 `raw.csv` 中核对仿真轮次、步号、指令、实测 TCP 位置、接触力及旋合角。`entities.csv` 说明实体及坐标系。`phases.csv` 根据实际状态进行阶段划分。`keyframes.csv` 仅保留起点、持续对准开始、首次有效接触、旋紧达标和结束。对照 `summary.csv` 与 `stages.png`，观察关键帧插值对停顿与短时力峰的影响。
 
 ## 实验 2　示教数据的对齐与质量筛选
 
-```powershell
+```sh
 python experiments/ch09/exp02_alignment/run.py
 ```
 

@@ -1,10 +1,14 @@
 # 第 3 章　空中机器人建模与基础控制
 
-在 5080 的 Windows 桌面打开 PowerShell，进入 RflyArm 仓库根目录，分别运行以下命令。两个实验复用第 7 章的 Isaac Sim 窗口和 ROS 2 步进通信，完成后关闭本次启动的场景并打开离线报告。SSH 测试追加 `--headless`。使用已有专用场景时仅追加 `--attach`，将重置场景，结束后保持暂停。勿连接其他正在使用的仿真。
+在 Ubuntu 或 Windows 上，按[项目说明](../../README.md)配置环境后，从 RflyArm 仓库根目录运行下列命令。如系统仅提供 `python3`，请用它替换命令中的 `python`。
+
+需要 NumPy、SciPy、Matplotlib 和 PyYAML。两个实验共用第 7 章的步进通信程序。脚本自动启动 Isaac Sim 并通过 ROS 2 运行实验。桌面模式下显示三维窗口，结束后打开报告。无桌面或批量运行时，在命令末尾加 `--headless`，仍会保存报告。
+
+使用 `--attach` 可接入已有的专用标准场景。脚本会重置该场景，结束时保持暂停。`--attach` 与 `--headless` 互斥。
 
 ## 实验 1　浮动基座耦合模型的验证
 
-```powershell
+```sh
 python experiments/ch03/exp01_arm_coupling/run.py
 ```
 
@@ -16,7 +20,7 @@ python experiments/ch03/exp01_arm_coupling/run.py
 
 ## 实验 2　三类基础控制器的对比
 
-```powershell
+```sh
 python experiments/ch03/exp02_hover_control/run.py
 ```
 

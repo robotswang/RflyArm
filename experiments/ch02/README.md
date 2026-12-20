@@ -1,10 +1,12 @@
 # 第 2 章　空中机器人组成与设计原理
 
-在 5080 主机的 `C:\dev\RflyArm` 打开 PowerShell。沿用项目的 Isaac Lab Python 环境。实验 1 离线校核，实验 2 默认启动 Isaac Sim 三维窗口并通过 ROS 2 Jazzy 运行。两项实验结束后都自动打开可视化报告。SSH 下在对应命令末尾追加 `--headless`。
+在 Ubuntu 或 Windows 上，按[项目说明](../../README.md)配置环境后，从 RflyArm 仓库根目录运行下列命令。如系统仅提供 `python3`，请用它替换命令中的 `python`。
+
+需要 NumPy、SciPy、Matplotlib 和 PyYAML。实验 1 离线校核，实验 2 自动启动 Isaac Sim 并通过 ROS 2 执行夹持与旋拧。在图形桌面运行时，每项实验结束后自动打开报告。无桌面或批量运行时，在对应命令末尾加 `--headless`，只保存结果，不打开仿真窗口和浏览器。
 
 ## 实验 1　换灯机器人的 SWaP 预算与推力余量校核
 
-```powershell
+```sh
 python experiments/ch02/exp01_swap_budget/run.py
 ```
 
@@ -19,7 +21,7 @@ python experiments/ch02/exp01_swap_budget/run.py
 
 ## 实验 2　更换末端执行器对整机动力学的影响
 
-```powershell
+```sh
 python experiments/ch02/exp02_tool_dynamics/run.py
 ```
 

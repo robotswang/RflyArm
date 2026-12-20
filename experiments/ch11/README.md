@@ -2,13 +2,17 @@
 
 两题都先在本章的离散换灯模型训练，再将冻结的策略部署到 Isaac Sim，使用 ROS 2 反馈闭环控制真实仿真场景中的机械臂。第一题比较策略如何获得动作，第二题检验同一策略在执行前经过硬约束过滤会怎样变化。两题独立训练，互不读取对方的输出。
 
-## 在 Windows 上运行
+## 在 Ubuntu 和 Windows 上运行
 
-在 RflyArm 仓库根目录打开 PowerShell，运行对应命令。`common/lab.py` 自动切换到 Isaac Lab 的 Python 环境，按项目 Windows 说明配置 Isaac Sim、Isaac Lab 和 ROS 2 Jazzy，另需 NumPy、Matplotlib 和 PyYAML。默认打开三维窗口。脚本完成后自动打开本题的 `outputs/report.html`。通过 SSH 运行时追加 `--headless`。若要复用独占的标准场景，可改用 `--attach`，该场景会被重置。CSV、PNG、配置及离线报告均在本题的 `outputs/` 中，再次运行会覆盖。
+在 Ubuntu 或 Windows 上，按[项目说明](../../README.md)配置环境后，从 RflyArm 仓库根目录运行下列命令。如系统仅提供 `python3`，请用它替换命令中的 `python`。
+
+需要 NumPy、Matplotlib 和 PyYAML。脚本自动启动 Isaac Sim 并通过 ROS 2 运行实验。桌面模式下显示三维窗口，结束后打开报告。无桌面或批量运行时，在命令末尾加 `--headless`，仍会保存报告。
+
+使用 `--attach` 可接入已有的专用标准场景。脚本会重置该场景，结束时保持暂停。`--attach` 与 `--headless` 互斥。CSV、PNG、配置及 `report.html` 均保存在对应实验的 `outputs/` 中，再次运行会覆盖。
 
 ## 实验 1　模仿学习与强化学习的对比
 
-```powershell
+```sh
 python experiments/ch11/exp01_imitation_vs_rl/run.py
 ```
 
@@ -20,7 +24,7 @@ python experiments/ch11/exp01_imitation_vs_rl/run.py
 
 ## 实验 2　带镇定约束的策略学习
 
-```powershell
+```sh
 python experiments/ch11/exp02_stabilizing_filter/run.py
 ```
 

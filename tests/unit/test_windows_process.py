@@ -62,7 +62,7 @@ class SimulatorProcessTests(TestCase):
         ):
             child = process.start_simulator()
             popen.assert_called_once_with(
-                [str(process.SIMULATION_LAUNCHER)], cwd=process.PROJECT_ROOT, start_new_session=True
+                [sys.executable, str(process.SIMULATION_LAUNCHER)], cwd=process.PROJECT_ROOT, start_new_session=True
             )
             child.poll.return_value = None
             process.stop_simulator(child)

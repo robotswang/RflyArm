@@ -4,6 +4,11 @@ import csv
 from collections import defaultdict
 from pathlib import Path
 
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from rflyarm.experiment import plot_fonts
+
 import matplotlib
 
 matplotlib.use("Agg")
@@ -120,7 +125,7 @@ def render(out: Path):
         raise ValueError("No experiment 1 trials to plot")
     paired = {c: results[c, "PD"].keys() & results[c, "PID"].keys() for c in conditions}
     with plt.rc_context({
-        "font.family": ["Microsoft YaHei", "DejaVu Sans"], "axes.unicode_minus": False,
+        "font.family": plot_fonts(), "axes.unicode_minus": False,
         "axes.spines.top": False, "axes.spines.right": False, "axes.edgecolor": "#C8D4DE",
         "axes.axisbelow": True, "axes.grid": True, "axes.grid.axis": "y",
         "grid.color": "#E0E8EF", "legend.frameon": False, "lines.linewidth": 2,

@@ -1,5 +1,11 @@
 """Plot synthetic examples and measured data without pooling trial groups."""
 
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from rflyarm.experiment import plot_fonts
+
 import matplotlib
 
 matplotlib.use("Agg")
@@ -19,7 +25,7 @@ def _intervals(ax, rows, labels):
 
 
 def draw(examples, decisions, path):
-    plt.rcParams.update({"font.family": ["Microsoft YaHei", "DejaVu Sans"],
+    plt.rcParams.update({"font.family": plot_fonts(),
                          "axes.spines.top": False, "axes.spines.right": False,
                          "axes.titleweight": "bold", "axes.titlepad": 12})
     n = len(decisions)
