@@ -1,0 +1,16 @@
+seed: 1501
+order: [grasp, press, bulb]
+# 接触目标的基准力，以及负载、尺寸、柔顺性三个归一化特征的系数，单位 N
+teacher_n:
+  grasp: [60, 14, 4, -6]
+  press: [27, 2, -4, 6]
+  bulb: [116, 7, 15, 12]
+label_noise_n: 1.1
+force_cap_n: 180
+tolerance: 0.16
+train_count: 72
+test_count: 72
+updates: 70
+learning_rate: 0.12
+regularization: 1.6
+memory_per_task: 12

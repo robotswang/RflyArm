@@ -64,15 +64,9 @@ class RflyarmRos2Bridge(CommandCallbacks, StatePublishers):
         camera_queue_depth: int | None = None,
         camera_reliability: ReliabilityPolicy | str | None = None,
     ) -> None:
-        self.gripper = gripper_controller
-        self.arm = arm_controller
-        self.flight = flight_controller
-        self.arm_motion = ArmCartesianMotion(self.arm)
-        self.task_interface = TaskInterface(
-            flight_controller=self.flight,
-            request_takeoff=request_takeoff,
-            takeoff_enabled=takeoff_enabled,
-            ceiling_bulb=ceiling_bulb,
+        self.bind_controllers(
+            gripper_controller, arm_controller, flight_controller,
+            request_takeoff, takeoff_enabled, ceiling_bulb,
         )
         self.publish_period = 1.0 / validate_positive_rate(publish_hz, "publish_hz")
         self.camera_publish_hz = validate_positive_rate(camera_publish_hz, "camera_publish_hz")
@@ -269,6 +263,21 @@ class RflyarmRos2Bridge(CommandCallbacks, StatePublishers):
         self.node.get_logger().info(
             "FK orientation calibration ready; asset/model pitch bias is removed "
             "before IK and EE feedback"
+        )
+
+    def bind_controllers(
+        self, gripper_controller, arm_controller, flight_controller,
+        request_takeoff, takeoff_enabled, ceiling_bulb,
+    ):
+        self.gripper = gripper_controller
+        self.arm = arm_controller
+        self.flight = flight_controller
+        self.arm_motion = ArmCartesianMotion(self.arm)
+        self.task_interface = TaskInterface(
+            flight_controller=self.flight,
+            request_takeoff=request_takeoff,
+            takeoff_enabled=takeoff_enabled,
+            ceiling_bulb=ceiling_bulb,
         )
 
     def process_commands(self) -> None:

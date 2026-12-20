@@ -1,0 +1,13 @@
+seed: 610
+pairs: 5
+image_width: 640
+image_height: 480
+focal_mm: 10.5
+aperture_mm: 20.955
+noise_gray: 3.0
+occluder_fraction: [0.0, 0.48, 0.87]
+reprojection_scale_px: 2.0
+min_score: 0.30
+socket_m: [0.05825045, -0.00188868, 8.3175]
+camera_offset_world_m: [0, 0, -0.22]
+camera_rx_deg: -15.0

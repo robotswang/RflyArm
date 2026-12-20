@@ -1,0 +1,22 @@
+# 实验 7.2 固定单次旋拧动作，两组共用同一组参数。
+trials: 3                  # 每个模式的试验次数
+first_seed: 7020
+initial_position_m: [0.06, -0.2, 7.751665]
+offset_xy_m: 0.002         # 每对试验共用一次抽样，在 x、y 各轴独立均匀采样
+sample_steps: 25           # TCP 与基座采样间隔 0.1 s，接触力使用窗口内全部反馈
+success_deg: 30.0          # 夹紧结束到旋拧结束，松动角严格大于该值
+force_limit_n: 250.0       # 教学阈值，仅用于仿真数据的统计示例
+deadline_s: 16.0           # 从重置后的第 0 步开始计仿真时间
+
+# 末端命令相对 flight_base，依次为 x、y、z (m) 和 pitch、roll (rad)
+pregrasp: [0.0, 0.2, 0.55, 1.57, 1.57]
+grasp: [0.0, 0.2, 0.563, 1.57, 1.57]
+windup: [0.0, 0.2, 0.563, 0.95, 1.57]
+duration_s:
+  settle: 0.5
+  pregrasp: 5.2
+  grasp: 1.1
+  open: 0.4
+  windup: 2.4
+  close: 2.6
+  twist: 2.4

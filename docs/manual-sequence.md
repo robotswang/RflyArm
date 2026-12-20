@@ -2,11 +2,9 @@
 
 自动演示见 [拆灯流程](../tasks/bulb_removal/demo.py)，到位判定见 [状态检查](../tasks/bulb_removal/conditions.py)。
 
-```text
-在终端一先运行：
-  python run.py sim
+在 Windows PowerShell 中执行 `.\run.cmd sim`。以下控制命令使用 Bash 引号，需在已配置 `ros2` 命令及 `jq` 的外部终端执行。确保两个终端使用相同的独立 ROS 域，仅连接目标仿真器。满足当前步骤的条件后再继续。
 
-在终端二依次执行以下命令，满足当前步骤的条件后再继续。
+```text
 ArmReady 的四项条件如下，必须同时连续满足 0.20 s：
   1. TCP 三维位置误差模 < 0.010 m；
   2. pitch、roll 最大包角误差 < 0.03 rad；
@@ -67,5 +65,5 @@ data、/joint_command 和 /joint_states 中的夹爪位置统一使用归一化�
   ros2 topic pub --once --qos-depth 10 /task/command std_msgs/msg/String "{data: '{\"action\":\"platform_lock\",\"enabled\":false}'}"
 
 10. 降落至 (0, 0, 1.0) m：
-  ros2 topic pub --once --qos-depth 1 /drone/cmd_pose geometry_msgs/msg/PoseStamped "{header: {frame_id: map}, pose: {position: {x: 0.0, y: 0.0, z: 0.0}, orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}}}"
+  ros2 topic pub --once --qos-depth 1 /drone/cmd_pose geometry_msgs/msg/PoseStamped "{header: {frame_id: map}, pose: {position: {x: 0.0, y: 0.0, z: 1.0}, orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}}}"
 ```

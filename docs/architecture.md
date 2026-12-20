@@ -1,72 +1,24 @@
-# RflyArm 架构与兼容约定
+# 仿真架构
 
-## 依赖方向
+[run.py](../run.py) 把参数交给[命令行入口](../rflyarm/launch/cli.py)。[启动器](../rflyarm/launch/bootstrap.py) 选择 Isaac Lab 的 Python，设置 Isaac Sim 内置的 ROS 2（Ubuntu 22.04 用 Humble、Windows 11 用 Jazzy）与 Fast DDS 库路径。仿真和任务客户端在不同进程中运行，通过 ROS 2 通信。
 
-应用入口负责选择运行环境和场景。规则任务通过 ROS 2 客户端发送指令，仿真在物理线程中更新状态。IL 录制与推理服务通过本机 Unix socket 交换帧，RL 直接操作并行环境的张量。
-
-```text
-python run.py
-  ├─ 网页控制台 → rflyarm.agent → 对话计划 / ROS 2 实验项目
-  ├─ 普通、固定、悬停场景 → simulation.engine → robot / world / sensors / ros
-  ├─ 拆灯演示和示教 → tasks.bulb_removal → simulation.ros.task_client
-  ├─ 固定 IL / 悬停 IL → learning.il_common → LeRobot 进程
-  └─ 固定 RL / 悬停 RL → learning.rl_common → Isaac Lab 并行环境
-
-各层共用 rflyarm.core 的关节、单位、时间和资产定义。
-```
-
-- [机器人规格](../rflyarm/core/robot_spec.py) 只依赖标准库。对外保留 `simulation.robot.spec` 的导入路径。关节顺序、归一化位置和物理弧度转换由此处定义。
-- [入口环境](../rflyarm/launch/bootstrap.py) 在启动子进程时清理上一环境的 Python 和动态库变量。仿真和 PPO 使用 Isaac Lab 3.1.0 的 `.venv/bin/python`。仿真明确选择 Isaac Sim 6.2.0 的 PhysX 后端并加载随 Kit 提供的 Humble 库，外部节点使用系统 Humble，模型服务在 LeRobot 环境内运行。
-- [资产定位](../rflyarm/core/assets.py) 以检出目录为锚点。保留 `Collected_World` 和 `model` 的相对结构。RL 可编辑安装需要包含共享包的完整仓库。
-- [配置](../rflyarm/config/__init__.py) 按字段校验。默认配置在 `config/simulation/default.yaml`，可用 `RFLYARM_CONFIG` 或 `python run.py sim --config 文件` 指定。设备、相机、雷达及运动补偿可选。部署和采集所依赖的 250/50 Hz 时钟受兼容测试保护。
-- 普通场景的 `RFLYARM_ENABLE_CAMERAS=0`、`RFLYARM_ENABLE_LIDAR=0` 可分别关闭 RGB-D 和雷达。只关闭相机时雷达仍需 RTX 渲染。运动补偿沿用 `RFLYARM_LIDAR_MOTION_BVH=1`，默认关闭。
-
-## 仿真与控制
-
-[场景配置对象](../simulation/engine/profile.py) 隔离初始位姿、控制增益、传感器调度及队列。普通入口与固定入口从 `simulation.runtime` 进入。空中入口从 `bulb_removal_hover_il.hover_runtime` 进入。它们共享 [场景初始化](../simulation/engine/scene.py)、[机器人控制](../simulation/engine/vehicle.py)、[步进循环](../simulation/engine/loop.py) 和 [清理流程](../simulation/engine/runtime.py)。
-
-| 场景 | 平台初始状态 | 传感器与队列 |
-|---|---|---|
-| 普通 | 地面待机，等待 takeoff | 双相机与雷达按配置启用 |
-| 固定 | 天花板下，初始锁定 | 沿用普通入口的传感器配置 |
-| 悬停 | 空中启动，无平台固定关节 | 双相机强制在渲染步取样，状态和图像队列深度均为 1，默认不启动雷达 |
-
-每个物理步依次处理 ROS 回调、已排队的任务命令、笛卡尔轨迹、关节和动力学，然后写入并推进 PhysX。每 5 步更新相机、旋翼、标记和可选雷达。旋翼、雷达挂载和 TF 复用当前渲染步的机体位姿。清理按注册顺序逆序执行，先释放雷达，再关闭 ROS 节点。
-
-[ROS 2 通信配置](../simulation/ros/contract.py) 统一定义队列深度。状态、时钟、传感器和连续控制指令使用 `KEEP_LAST(1)`，按时间戳校验采样时刻与同步。起飞、锁定等离散事件通过 `/task/command` 发送，使用 `KEEP_LAST(10)`。
-
-[ROS 桥](../simulation/ros/bridge.py) 负责创建节点、参数和端点。[指令适配](../simulation/ros/commands.py) 保持原始回调优先级。一个物理步最多处理 8 次回调，任务 JSON 在队列中等待物理线程处理。单独发送夹爪命令不会取消已有末端轨迹。飞行和机械臂速度控制分别在 `flight_velocity.py` 和 `arm_velocity.py` 中实现。
-
-[状态发布](../simulation/ros/publishers.py) 区分三类时钟。
-
-| 时间源 | 作用 |
+| 模块 | 职责 |
 |---|---|
-| 物理步计数 | 每 4 ms 仿真时间发布 /clock，每 20 ms 发布同时间戳的位置、速度和关节反馈 |
-| RTX / Fabric 时间 | 保留点云与 TF 的原生时间基准，包括启动预热偏移。按点云时间查询 TF 时应使用相邻变换插值 |
-| 单调墙钟 | 用户指令接收超时，仿真变慢时仍按墙钟制动 |
+| [rflyarm/core](../rflyarm/core) | 机器人规格、资产路径、时钟和坐标变换 |
+| [simulation/runtime.py](../simulation/runtime.py) | 标准和固定场景的初始位姿、相机和雷达开关 |
+| [simulation/hover](../simulation/hover) | 悬停入口、位置偏移、机械臂限速、飞行增益和双相机配置 |
+| [simulation/engine](../simulation/engine) | 场景装配、物理步进、暂停、重置与资源清理 |
+| [simulation/robot](../simulation/robot) | 飞行控制、旋翼动力学、机械臂轨迹和夹爪 |
+| [simulation/world](../simulation/world) | 房间、灯泡、平台固定关节与传感器挂载 |
+| [simulation/ros](../simulation/ros) | [话题定义](../simulation/ros/contract.py)、指令校验、反馈和任务客户端 |
+| [tasks/bulb_removal](../tasks/bulb_removal) | 起飞、接触天花板、夹持、旋拧、解锁和返回 |
 
-## 网页实验
+三种场景共用 [RuntimeProfile](../simulation/engine/profile.py) 和[物理循环](../simulation/engine/loop.py)。每 4 ms 仿真时间处理一次指令、更新控制器并推进 PhysX。每 5 步更新相机、旋翼、可视标记和可选雷达。雷达与 TF 复用当次渲染的机体位姿。
 
-[控制台](agent.md) 在独立的本机 ROS 2 域中管理仿真。纯对话只返回文字。实验助手需确认动作计划后才执行。项目对话先展示多文件改动，保存与运行分开确认。运行时占用控制权，停止项目或异常退出后检查飞行制动及悬停状态。每次运行的源码快照、指标与输出存放在 `experiments/<项目名>/runs/`，不纳入 Git。
+[公共实验模块](../rflyarm/experiment.py)负责配置加载、表格写入、图表字体和报告生成。章节入口按需加载绘图库，离线计算无需启动 Kit 或 ROS。在线实验复用[第 7 章的会话](../experiments/ch07/common/ros_session.py)，默认创建仅在本机发现的独立 ROS 域。Windows 新建进程组，Linux 新建会话。接入已有专用仿真时不回收其进程。在线实验通过[公开话题](ros2.md)收发状态和动作。[仿真管理](../simulation/ros/management.py)在物理线程中执行[控制指令](../simulation/engine/control.py)。暂停时继续处理 ROS 消息和窗口刷新。重置时复用原有 ROS 节点和传感器，恢复物理初值、重新绑定控制器，保持仿真时间单调。
 
-## 拆灯和学习任务
+启用 ROS 后，[场景重置模块](../simulation/engine/episode.py)通过世界固定关节支撑灯座，使灯座和灯泡可以一起移动。这个约束只在当前运行场景创建，不改动原始 USD 文件。
 
-[测量条件](../tasks/bulb_removal/conditions.py) 用新反馈及仿真时钟判断 TCP 和夹爪是否稳定。[单次旋拧](../tasks/bulb_removal/sequence.py) 共享抓取、开合、旋转与偏差统计。固定示教先确认锁定，悬停示教有额外的稳定等待及可选采集握手。多次旋拧、起飞与降落由 [演示流程](../tasks/bulb_removal/demo.py) 负责。
+启用雷达时，Windows 先加载 Isaac Sim 原生 ROS 扩展，再导入应用层的 ROS 消息和 QoS 类。退出时先释放雷达写入器，再销毁 ROS 节点。任务客户端只管理自己启动的仿真进程树。
 
-`/task/states.progress_deg` 是剩余角度，完全锁紧为 180°。采集完成标记的 `final_rotation_rad` 表示已松开的弧度，计算方式为 `radians(180 - clamp(progress_deg, 0, 180))`。固定与悬停采集现在共用这个换算。历史完成标记和数据没有重写。
-
-| 学习任务 | 观测 / 动作 | 独立保留的策略 |
-|---|---|---|
-| 固定 IL | 6 / 6 | 固定初态、偏移补偿、数据续采 |
-| 悬停 IL | 18 / 6 | 世界系线速度、机体系角速度、姿态误差、安全检查、稳定握手 |
-| 固定 RL | 23 / 6 | 固定根、60 Hz 策略、固定任务奖励与复位 |
-| 悬停 RL | 38 / 6 | 100 Hz 物理、50 Hz 策略、批量飞控和按环境重置 |
-
-悬停采集版本 v3 仍沿用 `hover_act_v2` 张量语义。推理服务验证字段顺序和维度。旧模型可以继续引用训练集元数据，新机器可携带显式导出的描述文件，详见 [悬停 IL 使用说明](../bulb_removal_hover_il/README.md)。RL 环境保留 Gym ID 和 PPO 检查点格式，细节见 [RL 公共模块](../learning/rl_common/README.md)。
-
-## 新增场景或任务
-
-1. 对于新单机仿真场景，构建 `RuntimeProfile`，复用 `launch`。增加传感器时明确挂载坐标、更新时间、话题和关闭动作。
-2. 对于新规则任务，通过 `RflyarmTaskClient` 使用已有接口，单独定义动作顺序、成功判据和结果记录。
-3. 对于新策略，明确观测与动作的名称、单位、维度、坐标系和样本频率。先用人工样本验证转换，再在真实仿真中回放。
-4. 改造时运行 [分层验证](../tests/README.md)。涉及消息语义、时钟、QoS 或旧模型兼容性时保留可复现的旧版对照。
+[场景资产](../Collected_World) 和 [机器人模型](../model) 按仓库相对路径加载。启动配置字段由 [rflyarm/config](../rflyarm/config) 校验。

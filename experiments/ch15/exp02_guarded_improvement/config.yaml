@@ -1,0 +1,22 @@
+seed: 1502
+rounds: 4
+feedback_n: 48
+validation_n: 96
+test_n: 128
+initial_n: 109
+bounds_n: [80, 155]
+trust_n: 14
+min_step_n: 2
+gain_n_per_deg: 2.0
+radius_m: 0.01525
+command_deg: 36
+success_deg: 30
+speed_deg_s: 15
+deadline_s: 3.0
+low_friction_fraction: 0.075
+confidence: 0.95
+gates:
+  min_success_lower: 0.8
+  max_unsafe_rate: 0.02
+  max_contact_n: 250.0
+  max_deadline_miss_rate: 0.01

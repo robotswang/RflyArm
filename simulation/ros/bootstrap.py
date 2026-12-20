@@ -8,6 +8,9 @@ from pathlib import Path
 import sys
 
 
+_dll_directories = {}
+
+
 def ensure_isaac_ros_python_path() -> None:
     """Expose the matching Isaac Sim ROS Python packages in ``sys.path``.
 
@@ -40,7 +43,16 @@ def ensure_isaac_ros_python_path() -> None:
             path = str(ros_python_path)
             if path in sys.path:
                 sys.path.remove(path)
-            sys.path.insert(0, path)
+            if sys.platform == "win32":
+                # Retain the directory handle for lazily loaded ROS type support.
+                lib = ros_python_path.parent / "lib"
+                if lib not in _dll_directories:
+                    _dll_directories[lib] = os.add_dll_directory(str(lib))
+                # The bundled ROS tree also contains a copy of NumPy. Prefer
+                # the venv's NumPy and its matching DLLs on Windows.
+                sys.path.append(path)
+            else:
+                sys.path.insert(0, path)
             return
 
     # Permit importing from a correctly configured external ROS process, but

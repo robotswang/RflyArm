@@ -28,7 +28,7 @@ class SimulationConfig:
         if (self.physics_hz, self.render_hz) != (PHYSICS_HZ, RENDER_HZ) or any(
             type(hz) is not int for hz in (self.physics_hz, self.render_hz)
         ):
-            raise ValueError("ROS/IL timing requires 250 Hz physics and 50 Hz rendering")
+            raise ValueError("Simulation timing requires 250 Hz physics and 50 Hz rendering")
 
     def with_environment(self, env):
         # Preserve the legacy flag semantics, including non-0 truthy strings.

@@ -57,6 +57,16 @@ class RosTopicNames:
     # the collection of legacy per-variable bulb topics.
     task_command: str = "/task/command"
     task_state: str = "/task/states"
+    sim_command: str = "/sim/command"
+    sim_config: str = "/sim/config"
+    sim_status: str = "/sim/status"
+    drone_command_wrench: str = "/drone/cmd_wrench"
+    rotor_states: str = "/drone/rotor_states"
+    imu_data: str = "/imu/data"
+    gnss_fix: str = "/gnss/fix"
+    gripper_wrench: str = "/gripper/wrench"
+    ground_truth_objects: str = "/ground_truth/objects"
+    contact_states: str = "/contact/states"
 
 
 @dataclass(frozen=True, slots=True)

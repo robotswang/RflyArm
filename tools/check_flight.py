@@ -1,15 +1,14 @@
 """Run a headless simulator on a private localhost graph, test takeoff and braking."""
 
 import json
-import os
 from pathlib import Path
-import subprocess
 import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from rflyarm.launch.process import stop_simulator
+from rflyarm.launch.bootstrap import local_ros_domain
+from rflyarm.launch.process import start_group, stop_simulator
 from simulation.ros.contract import DEFAULT_PUBLISH_CONFIG, FRAMES, TOPICS
 
 
@@ -18,7 +17,9 @@ def command_endpoints_ready(node):
     ready = True
     for topic in (TOPICS.task_command, TOPICS.drone_command_velocity):
         names = [sub.node_name for sub in node.get_subscriptions_info_by_topic(topic)]
-        if not names:
+        # Fast DDS may discover the endpoint before its ROS node metadata.
+        # Never publish until the only subscriber has the expected name.
+        if not names or names == ["_NODE_NAME_UNKNOWN_"]:
             ready = False
         elif names != ["rflyarm_bridge"]:
             raise RuntimeError(f"Unexpected simulation subscribers on {topic}: {names}")
@@ -27,7 +28,7 @@ def command_endpoints_ready(node):
 
 def main():
     # Allocate a separate local domain. Refuse to drive any pre-existing node.
-    os.environ.update(ROS_DOMAIN_ID="168", ROS_LOCALHOST_ONLY="1", RMW_IMPLEMENTATION="rmw_fastrtps_cpp")
+    local_ros_domain(168)
     import rclpy
     from geometry_msgs.msg import PoseStamped, TwistStamped
     from std_msgs.msg import String
@@ -39,9 +40,8 @@ def main():
         time.sleep(1)
         if node.get_node_names() != [node.get_name()]:
             raise RuntimeError("Test domain is already in use")
-        sim = subprocess.Popen(
+        sim = start_group(
             [sys.executable, str(ROOT / "run.py"), "sim", "--viz", "none", "--no-cameras", "--no-lidar"],
-            start_new_session=True,
         )
         state = {}
         modes = set()

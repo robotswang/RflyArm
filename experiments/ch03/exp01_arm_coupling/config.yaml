@@ -1,0 +1,8 @@
+seed: 3001
+start_m: [0.0, 0.0, 1.2]
+settle_steps: 320
+target_rad: [0.0, -0.35, 0.05, 0.0, 0.0]
+lead_samples: 6
+sample_steps: 25
+samples: 31
+mean_window: 5

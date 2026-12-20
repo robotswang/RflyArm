@@ -114,15 +114,45 @@ def observe(node, seconds, timeout):
     )
 
 
+def check_topic_names(node, baseline, timeout):
+    """Wait for discovery without assuming a message type, QoS or timestamp."""
+    expected = {key.split(" ", 1)[1] for key in baseline["graph"]}
+    deadline = time.monotonic() + timeout
+    while True:
+        actual = {name for name, _ in node.get_topic_names_and_types()} - {
+            "/parameter_events", "/rosout",
+        }
+        if expected <= actual or time.monotonic() >= deadline:
+            break
+        rclpy.spin_once(node, timeout_sec=0.1)
+    if expected != actual:
+        raise SystemExit(
+            f"ROS topics differ: missing={sorted(expected - actual)}, "
+            f"unexpected={sorted(actual - expected)}"
+        )
+    return sorted(actual)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seconds", type=float, default=12)
     parser.add_argument("--timeout", type=float, default=180)
     parser.add_argument("--baseline", type=Path)
+    parser.add_argument(
+        "--topics-only", action="store_true",
+        help="Compare only topic names with --baseline, ignoring types, QoS and frames",
+    )
     args = parser.parse_args()
+    if args.topics_only and not args.baseline:
+        parser.error("--topics-only requires --baseline")
     rclpy.init(args=[])
     node = rclpy.create_node("rflyarm_probe")
     try:
+        if args.topics_only:
+            baseline = json.loads(args.baseline.read_text())
+            topics = check_topic_names(node, baseline, args.timeout)
+            print(json.dumps({"topics": topics}, indent=2))
+            return
         result = observe(node, args.seconds, args.timeout)
         print(json.dumps(result, indent=2, sort_keys=True))
         if not result["synchronized"]:

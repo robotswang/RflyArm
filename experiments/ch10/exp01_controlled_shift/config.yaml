@@ -1,0 +1,32 @@
+# 位置按毫米、接触力按 N、角度按度。其余为标称值的相对系数。
+training_seed: 10001
+training_examples: 128
+ridge: 0.04
+max_move_mm: 8.0
+alignment_mm: 1.5
+target_deg: 30.0
+force_limit_n: 250.0
+# 第 7 章实验 2 锚定组、种子 7020 的记录，仅作量级参考。
+reference_deg: 35.299166
+reference_n: 123.433624
+acceptance:
+  seed: 10900
+  cases: 16
+  jitter_mm: 2.0
+  shift_x_mm: 6.8
+  texture: 0.64
+  light: 0.50
+  mass: 1.48
+  friction: 0.68
+
+# 固定验收集中每组前 N 个场景。每 25 个物理步更新速度。
+flight:
+  cases: 1
+  m_per_mm: 0.03
+  standoff_m: 1.35
+  altitude_tol_m: 0.10
+  settle_steps: 75
+  steps: 25
+  cycles: 19
+  gain: 1.65
+  max_mps: 0.4

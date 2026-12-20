@@ -1,0 +1,33 @@
+trials: 3
+seed: 202
+# 与第 7 章单次换灯旋拧一致的机械臂目标 [x, y, z, pitch, roll]
+grasp_pose: [0.0, 0.2, 0.563, 1.57, 1.57]
+close_s: 2.6
+twist_s: 2.4
+turn_rad: 0.62
+success_deg: 30
+# 以下为教学接触参数，不是设备实测值
+force_limit_n: 145
+dt_s: 0.001
+stroke_m: 0.020
+gap_m: 0.014
+gap_error_m: 0.0015
+contact_radius_m: 0.01525
+friction: [0.27, 0.43]
+resistance_nm: [0.18, 0.32]
+inertia_kg_m2: 0.00009
+drag_nms_rad: 0.011
+torsion_nm_rad: 12.0
+rigid:
+  stiffness_n_m: 20000
+  damping_ns_m: 20
+soft:
+  mass_kg: 0.15
+  local_com_m: [0.0, 0.0, 0.11]
+  stiffness_n_m: 8500
+  damping_ns_m: 45
+
+# Isaac Sim 锚定基座、旋拧许可力和开度修正增益
+base_m: [0.06, -0.2, 7.751665]
+contact_n: 15
+force_gain_per_n: 0.0012

@@ -1,0 +1,7 @@
+t_s,target,distance_m,task_output,arm_commands
+0.1,ceiling_socket,0.6001616209227696,record_position,0
+0.2,ceiling_socket,0.6001611917523237,record_position,0
+0.3,ceiling_socket,0.6001611924971818,record_position,0
+0.4,ceiling_socket,0.6001611852968909,record_position,0
+0.5,ceiling_socket,0.6001603015068696,record_position,0
+0.6,ceiling_socket,0.6001611941110385,record_position,0

@@ -1,0 +1,17 @@
+seed: 8018
+train_rollouts: 56
+calibration_rollouts: 24
+coverage: 0.90
+horizon: 3
+steps: 36
+grip_levels: [0.0, 0.72, 0.82, 0.88, 0.92, 1.0]
+start_m: [0.06, -0.2, 7.751665]
+grasp: [0.0, 0.2, 0.563, 1.57, 1.57]
+initial_yz_mm: [0.0, -13.0]
+contact_fraction: 0.94
+force_goal_n: 95
+force_limit_n: 104
+seat_radius_mm: 3.0
+shock_step: 28
+shock_samples: 3
+shock_mm: 6.0

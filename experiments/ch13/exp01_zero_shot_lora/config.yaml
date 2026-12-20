@@ -1,0 +1,7 @@
+seed: 1301
+train_per_class: 6
+rank: 4
+epochs: 55
+lr: 0.004
+device: auto
+test_per_class: 12

@@ -5,5 +5,3 @@ __pycache__/
 !/test/test_gripper_slew.py
 /.env
 /.env.*
-!/.env.example
-/experiments/

@@ -35,7 +35,7 @@ class CameraRig:
     def sync_for_render(self) -> None:
         for mount in self.mounts:
             self.update_pose(self.robot, *mount)
-        # Hover collection uses a zero sensor period plus lazy updates. Force
+        # Hover mode uses a zero sensor period plus lazy updates. Force
         # sampling on integer render ticks to avoid float32 sensor clock drift.
         if self.force_update:
             for camera, *_ in self.mounts:

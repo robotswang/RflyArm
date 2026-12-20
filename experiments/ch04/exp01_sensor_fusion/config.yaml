@@ -1,0 +1,14 @@
+seed: 401
+fault_fraction: [0.26, 0.74]
+imu_sd: 0.14
+bias_walk: 0.003
+range_sd: 0.035
+gnss_sd: 0.055
+pixel_sd: 1.6
+dark_keep: 0.15
+dark_noise_ratio: 8
+focal_px: 260
+ceiling_m: 5.0
+wall_y_m: 4.0
+braking_mps2: 1.5
+reserve_m: 0.25

@@ -1,0 +1,12 @@
+# 教学假设，单位见字段名。含载电压与连续限流按同一工作点取值。
+loaded_voltage_v: 22.2
+continuous_current_a: 47
+motor_limit_n: 18
+rotor_radius_m: 0.19
+air_density_kg_m3: 1.225
+propulsive_efficiency: 0.64
+avionics_w: 50
+hold_arm_w: 20
+extended_arm_w: 55
+gripper_w: 5
+target_reserve_pct: 20

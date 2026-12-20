@@ -1,0 +1,20 @@
+# 状态向量为横向偏差 x (mm)、轴向压入量 z (mm)、旋拧角度 (°)
+dt_s: 0.10
+duration_s: 6.5
+manual_timeout_s: 60
+start: [13.0, -16.0, 0.0]
+max_rate: [38.0, 25.0, 52.0]
+dead_zone: 0.025
+contact_band_mm: 2.0
+min_press_mm: 0.4
+contact_n: 10.0
+seed: 1601
+base_m: [0.06, -0.2, 7.751665]
+success_deg: 30.0
+# 通道半宽 = width_mm + slope * max(-z, 0)
+width_mm: 1.7
+max_depth_mm: 1.25
+slope: 0.95
+blend: 0.68
+# 参考量向内收缩，预留动态跟踪误差
+margin_mm: 0.35

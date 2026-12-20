@@ -1,33 +1,36 @@
-import math
-from unittest.mock import Mock
+"""Check the public scripted task without launching a simulator."""
+
+from unittest.mock import Mock, call
 
 import pytest
 
-from tasks.bulb_removal.metrics import loosened_degrees
 
-
-@pytest.mark.parametrize(
-    "remaining,loosened", [(180.0, 0.0), (150.0, 30.0), (0.0, 180.0), (-0.02, 180.0)]
-)
-def test_progress_degrees(remaining, loosened):
-    assert loosened_degrees(remaining) == loosened
-
-
-@pytest.mark.parametrize(
-    "limit,remaining,success", [(None, 145.0, True), (30.0, 150.0, True), (30.0, 151.0, False)]
-)
-def test_one_stroke_metric_and_cleanup(limit, remaining, success):
+@pytest.mark.parametrize("cycles", [1, 5])
+def test_fixed_sequence_only_operates_arm_and_gripper(cycles):
     pytest.importorskip("rclpy")
-    from tasks.bulb_removal.sequence import SingleStrokeClient
+    from tasks.bulb_removal.demo import BulbRemovalDemo
 
-    client = Mock(minimum_rotation_deg=limit, sim_time_s=1.25)
-    client._sample_rotation_state.return_value = (0.3, remaining)
-    if success:
-        SingleStrokeClient.execute_stroke(client)
-    else:
-        with pytest.raises(RuntimeError, match="threshold"):
-            SingleStrokeClient.execute_stroke(client)
-    assert client.final_rotation_rad == pytest.approx(math.radians(180.0 - remaining))
-    assert client.final_rotation_sim_time_s == 1.25
-    assert client._move_ee.call_count == 4
+    client = Mock()
+    BulbRemovalDemo.run_sequence(client, fixed_platform=True, removal_twist_cycles=cycles)
+    client._verify_fixed_platform.assert_called_once()
+    client.publish_takeoff.assert_not_called()
+    client.publish_drone_target.assert_not_called()
+    client.publish_platform_lock.assert_not_called()
+    assert client.publish_gripper.call_args_list == [call(1.0), call(-1.0)] * cycles
+    assert client._move_ee.call_count == 2 + 2 * cycles
     client._stop_position_deviation_monitor.assert_called_once()
+
+
+def test_flight_sequence_returns_to_one_metre_after_release():
+    pytest.importorskip("rclpy")
+    from tasks.bulb_removal.demo import BulbRemovalDemo
+
+    client = Mock()
+    client.task_state.bulb_state = "UNLOCKED"
+    BulbRemovalDemo.run_sequence(client)
+    client.publish_takeoff.assert_called_once()
+    assert client.publish_platform_lock.call_args_list == [call(True), call(False)]
+    assert client.publish_gripper.call_args_list == [call(1.0), call(-1.0)] * 5
+    assert client.publish_drone_target.call_args_list == [
+        call((0.06, -0.2, 7.74)), call((0.06, -0.2, 7.8)), call((0.0, 0.0, 1.0)),
+    ]
